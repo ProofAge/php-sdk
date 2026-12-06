@@ -138,7 +138,7 @@ final class CurlHttpClient implements HttpClient
             $message = $error !== '' ? $error : "cURL error {$errno}";
 
             if ($errno === 60 || $errno === 77) {
-                $message .= ' (PHP found no usable CA bundle: set the `ca_bundle` option of the client, or `curl.cainfo` in php.ini)';
+                $message .= ' (if PHP has no usable CA bundle, set the `ca_bundle` option of the client, or `curl.cainfo` in php.ini)';
             }
 
             throw new TransportException(
@@ -163,7 +163,8 @@ final class CurlHttpClient implements HttpClient
     }
 
     /**
-     * Where the CA certificates come from: the `ca_bundle` option when given. Otherwise PHP's own
+     * Where the CA certificates come from: the `ca_bundle` option when given. It adds to libcurl's
+     * default locations rather than replacing them; peer and host verification stay on. Otherwise PHP's own
      * settings (curl.cainfo, openssl.cafile) and libcurl's defaults, with one addition: on
      * Windows, where PHP ships no CA bundle and curl.cainfo is empty out of the box, libcurl is
      * asked for the system's trust store (CURLSSLOPT_NATIVE_CA, libcurl 7.71+) instead of failing

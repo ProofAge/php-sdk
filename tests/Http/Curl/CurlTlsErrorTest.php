@@ -25,11 +25,23 @@ class CurlTlsErrorTest extends TestCase
     /** @var array<int, resource> kept open: a closed pipe would end the server's output early */
     private array $pipes = [];
 
+    private ?string $pem = null;
+
     protected function tearDown(): void
     {
         if (is_resource($this->process)) {
             proc_terminate($this->process, 15);
             proc_close($this->process);
+        }
+
+        foreach ($this->pipes as $pipe) {
+            if (is_resource($pipe)) {
+                fclose($pipe);
+            }
+        }
+
+        if ($this->pem !== null) {
+            @unlink($this->pem);
         }
     }
 
@@ -39,7 +51,7 @@ class CurlTlsErrorTest extends TestCase
             $this->markTestSkipped('ext-openssl is needed for the test TLS server.');
         }
 
-        $this->process = proc_open([PHP_BINARY, __DIR__.'/../../Support/tls-server.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $this->pipes);
+        $this->process = proc_open([PHP_BINARY, __DIR__.'/../../Support/tls-server.php', $this->pem = (string) tempnam(sys_get_temp_dir(), 'proofage-test-tls-')], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $this->pipes);
         $line = (string) fgets($this->pipes[1]);
 
         if (preg_match('/^listening (\d+)/', $line, $m) !== 1) {

@@ -7,15 +7,17 @@ declare(strict_types=1);
  * handshake whose certificate no CA signed. It accepts one connection, completes the
  * handshake (or fails it, as the client aborts), and exits.
  *
- *   php tls-server.php   prints "listening <port>" once ready
+ *   php tls-server.php <pem file>   the caller owns the file (it holds the private key) and removes it; prints "listening <port>" once ready
  */
 
 $key = openssl_pkey_new(['private_key_bits' => 2048]);
 $csr = openssl_csr_new(['commonName' => '127.0.0.1'], $key);
 $certificate = openssl_csr_sign($csr, null, $key, 1);
-$pem = sys_get_temp_dir().DIRECTORY_SEPARATOR.'proofage-test-tls-'.bin2hex(random_bytes(4)).'.pem';
+$pem = $argv[1] ?? throw new InvalidArgumentException('usage: php tls-server.php <pem file to write>');
 openssl_x509_export($certificate, $certPem);
 openssl_pkey_export($key, $keyPem);
+touch($pem);
+chmod($pem, 0600);
 file_put_contents($pem, $certPem.$keyPem);
 
 $server = stream_socket_server('tls://127.0.0.1:0', $errno, $error, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, stream_context_create(['ssl' => ['local_cert' => $pem, 'verify_peer' => false]]));
@@ -35,5 +37,3 @@ if ($connection !== false) {
     @fread($connection, 4096);
     @fclose($connection);
 }
-
-@unlink($pem);

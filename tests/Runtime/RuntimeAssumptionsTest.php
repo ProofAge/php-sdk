@@ -34,7 +34,7 @@ class RuntimeAssumptionsTest extends TestCase
             $functions = [];
 
             foreach ($tokens as $i => $token) {
-                if (! is_array($token) || $token[0] !== T_STRING) {
+                if (! is_array($token) || ! in_array($token[0], [T_STRING, T_NAME_FULLY_QUALIFIED], true)) {
                     continue;
                 }
 
@@ -44,7 +44,7 @@ class RuntimeAssumptionsTest extends TestCase
                 // A call to a global function: followed by "(", not a method, a static call, a
                 // declaration, a `new` or a namespaced name.
                 if ($next === '(' && ! in_array($previous, ['->', '?->', '::', '\\'], true) && ! (is_array($previous) && in_array($previous[0], [T_FUNCTION, T_NEW, T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_NS_SEPARATOR], true))) {
-                    $functions[] = strtolower($token[1]);
+                    $functions[] = strtolower(ltrim($token[1], '\\'));
                 }
             }
 

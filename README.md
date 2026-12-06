@@ -419,7 +419,7 @@ $client->pushMiddleware($middleware, 'request-id');   // a second call with 'req
 $client->onRequest($listener, 'audit-log');           // the same for onRequest, onResponse and onError
 ```
 
-Without a name every call adds an entry.
+Without a name every call adds an entry. Use names that are yours (`myapp.request-id`): a name another package also uses replaces its entry.
 
 ## SDK identification
 
@@ -501,7 +501,7 @@ pass a [PSR-18](#psr-18) transport as the second argument instead.
 `openssl.cafile` in `php.ini`, else the system's. PHP on Windows ships no bundle; the SDK then asks cURL for the
 Windows certificate store (`CURLSSLOPT_NATIVE_CA`, libcurl 7.71 or newer), and where that is unavailable the
 request fails with cURL error 60 (`SSL certificate problem: unable to get local issuer certificate`). A minimal
-Linux image without `ca-certificates` fails the same way. Either install a bundle or point the client at one:
+Linux image without `ca-certificates` fails the same way. `ca_bundle` is added to the locations libcurl already searches. Either install a bundle or point the client at one:
 
 ```php
 $client = new Client(['api_key' => $key, 'secret_key' => $secret, 'ca_bundle' => 'C:\\php\\cacert.pem']);

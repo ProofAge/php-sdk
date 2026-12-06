@@ -120,9 +120,9 @@ class Client
      */
     private function defaultTransport(): HttpClient
     {
-        if (! function_exists('curl_init') || ! function_exists('curl_exec')) {
+        if (array_filter(['curl_init', 'curl_setopt_array', 'curl_exec', 'curl_getinfo', 'curl_errno', 'curl_error'], static fn (string $f): bool => ! function_exists($f)) !== []) {
             throw $this->exceptions->configuration(
-                'The bundled cURL transport needs ext-curl with curl_init() and curl_exec() enabled (check disable_functions). '
+                'The bundled cURL transport needs ext-curl with curl_exec() and the other curl_* functions enabled (check disable_functions). '
                 .'Pass a transport to the client instead, for example new \\ProofAge\\Sdk\\Http\\Psr18\\Psr18HttpClient($psr18Client, $requestFactory, $streamFactory).'
             );
         }

@@ -101,7 +101,7 @@ for target in "$@"; do
       ;;
     native)
       install_project native
-      (cd "$work/native" && php smoke.php "$base" --tls) | report native "PHP "
+      (cd "$work/native" && php ${PHP_FLAGS:-} smoke.php "$base" --tls) | report native "PHP "
       ;;
     *) echo "unknown target $target" >&2; exit 2 ;;
   esac

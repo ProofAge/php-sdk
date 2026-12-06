@@ -124,4 +124,8 @@ jobs:
 
     - name: Run the smoke script
       shell: bash
+      env:
+        # setup-php configures curl.cainfo and openssl.cafile; emptied here, so the run depends on
+        # the Windows certificate store (CURLSSLOPT_NATIVE_CA) the way a stock PHP on Windows does.
+        PHP_FLAGS: -d curl.cainfo= -d openssl.cafile=
       run: runtimes/run.sh native
