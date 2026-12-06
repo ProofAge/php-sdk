@@ -49,8 +49,28 @@ says which SDK sent it: `X-ProofAge-Sdk: php/0.3.0` and `User-Agent: ProofAge-PH
 | `retry_attempts` | `3` | Attempts for interactive requests; see [Retries](#retries) |
 | `retry_delay` | `1000` | Milliseconds between attempts, constant; an integer, 0 allowed |
 | `download_retry_attempts` | `1` | Attempts for media downloads; only a transport failure is retried, never an HTTP status |
+| `ca_bundle` | PHP's and the system's | Path of a CA bundle file (or a directory of certificates) for the bundled cURL transport; see [Transports](#transports) |
 | `sdk_tokens` | `[]` | For a package wrapping this SDK: `name/version` tokens prepended to `X-ProofAge-Sdk` |
 | `user_agent_prefix` | `''` | For a package wrapping this SDK: `Name/version` products prepended to the default `User-Agent` |
+
+### Serverless and other short-lived hosts
+
+With the defaults one call can take about 92 seconds in the worst case (3 attempts of 30 seconds, plus the
+delays between them). AWS API Gateway cuts an HTTP request at 29 seconds, Lambda behind it is billed for every
+second, and the same goes for Bref, Laravel Vapor and similar hosts. Keep the whole call inside the platform's
+limit:
+
+```php
+$client = new Client([
+    // ...keys...
+    'timeout' => 8,        // seconds per attempt; a verification call answers in well under a second
+    'retry_attempts' => 2, // worst case about 8 + 1 + 8 = 17 seconds
+]);
+```
+
+The two one-off resends described under [Retries](#retries) (a clock correction and a replayed request) come on top
+and are rare. A `Client` built outside the request handler (a container singleton, a Lambda's global scope) is
+reused across invocations, which is what you want.
 
 ### Retries
 
@@ -384,6 +404,23 @@ $client->removeMiddleware('request-id');
 A middleware that returns a `Response` without calling `$next` short-circuits: nothing is signed,
 no event fires, nothing is sent.
 
+### Register once, where the client is built
+
+A middleware or listener stays on the client for as long as the client lives. A queue worker, Laravel
+Octane, Swoole or RoadRunner keeps its client across jobs and requests, so one registered **per request or per
+job** piles up: the hundredth job runs a hundred copies. Register in a service provider's `boot()`, a
+container singleton or your bootstrap code, where the client is created.
+
+Give a middleware or a listener a name and registering it again replaces the earlier one in place instead
+of adding another, so a provider that boots twice does no harm:
+
+```php
+$client->pushMiddleware($middleware, 'request-id');   // a second call with 'request-id' replaces the first
+$client->onRequest($listener, 'audit-log');           // the same for onRequest, onResponse and onError
+```
+
+Without a name every call adds an entry.
+
 ## SDK identification
 
 Every request carries `X-ProofAge-Sdk`: `name/version` tokens separated by single spaces, the
@@ -455,6 +492,24 @@ dates of birth and document numbers. Call it deliberately, and do not log what i
 
 The default transport is a bundled cURL client (`ProofAge\Sdk\Http\Curl\CurlHttpClient`): one
 handle per request, TLS verification on, no redirects, 10 s connect timeout.
+
+It needs ext-curl with `curl_exec()` enabled. A host that lists `curl_exec` in `disable_functions` (some
+shared hosting and hardened containers) makes `new Client(...)` throw a `ProofAgeException` that says so;
+pass a [PSR-18](#psr-18) transport as the second argument instead.
+
+**CA certificates.** cURL verifies the server's certificate against the CA bundle PHP finds: `curl.cainfo` or
+`openssl.cafile` in `php.ini`, else the system's. PHP on Windows ships no bundle; the SDK then asks cURL for the
+Windows certificate store (`CURLSSLOPT_NATIVE_CA`, libcurl 7.71 or newer), and where that is unavailable the
+request fails with cURL error 60 (`SSL certificate problem: unable to get local issuer certificate`). A minimal
+Linux image without `ca-certificates` fails the same way. Either install a bundle or point the client at one:
+
+```php
+$client = new Client(['api_key' => $key, 'secret_key' => $secret, 'ca_bundle' => 'C:\\php\\cacert.pem']);
+```
+
+A certificate or CA-bundle failure (cURL errors 51, 58, 59, 60, 77, 83) is thrown at once as a
+`TransportException` with `isRetryable()` false and `requestMayHaveBeenSent()` false: every attempt would
+fail the same way.
 
 ### PSR-18
 

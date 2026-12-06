@@ -61,3 +61,67 @@ jobs:
     - name: Run Laravel Pint
       if: matrix.php-version == '8.5'
       run: vendor/bin/pint --test
+
+  # The runtime harness (runtimes/run.sh): the packed dist is installed into a fresh project on each
+  # target and runtimes/smoke.php runs the golden vectors, webhook verification and signed GET, POST,
+  # multipart and download calls against a stand-in API that re-checks every signature with its own
+  # code. Each target stands for a customer environment the unit suite cannot reach.
+  runtimes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    name: Runtime ${{ matrix.target }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # php81, php85: the floor and the newest PHP, official Alpine images
+        # alpine:       Alpine's own php84 + php84-curl, which has no ext-ctype
+        # i386:         32-bit integers (hrtime() returns a float)
+        # bref:         AWS Lambda's layout, a read-only file system with only /tmp writable
+        # no-curl:      curl_exec in disable_functions: a clear error, and Psr18HttpClient instead
+        target: [php81, php85, alpine, i386, bref, no-curl]
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: shivammathur/setup-php@v2
+      with:
+        php-version: '8.4'
+        tools: composer
+        coverage: none
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Set up QEMU
+      if: matrix.target == 'i386'
+      uses: docker/setup-qemu-action@v3
+
+    - name: Run the target
+      run: runtimes/run.sh ${{ matrix.target }}
+
+  # PHP on Windows ships no CA bundle: the real HTTPS request to the API in smoke.php proves the
+  # certificate store is found (the bundled transport asks libcurl for the Windows store).
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    name: Runtime Windows
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: shivammathur/setup-php@v2
+      with:
+        php-version: '8.4'
+        extensions: curl, openssl, mbstring
+        tools: composer
+        coverage: none
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Run the smoke script
+      shell: bash
+      run: runtimes/run.sh native

@@ -36,6 +36,11 @@ class WebhookSignatureVerifier
             && hash_equals($this->generateSignature($canonicalPayload, $timestamp), $signature);
     }
 
+    /**
+     * Compared with this host's clock, as the Node SDK does: a delivery is the server's clock
+     * against yours, and the skew correction of outbound requests (Clock) does not apply to it.
+     * A host more than $tolerance seconds off refuses every webhook with TIMESTAMP_TOO_OLD.
+     */
     public function isTimestampValid(int $timestamp): bool
     {
         return abs(time() - $timestamp) <= $this->tolerance;

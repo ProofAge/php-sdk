@@ -78,6 +78,28 @@ class PipelineTest extends TestCase
         $this->assertSame(['B:in:1', 'B:out:429', 'B:in:2', 'B:out:200'], $this->trace);
     }
 
+    public function test_pushing_a_name_again_replaces_that_entry_in_place(): void
+    {
+        $this->pipeline->push($this->tracing('A'), 'a');
+        $this->pipeline->push($this->tracing('B'), 'b');
+        $this->pipeline->push($this->tracing('A2'), 'a');
+        $this->pipeline->push($this->tracing('A3'), 'a');
+
+        $this->pipeline->send($this->request());
+
+        $this->assertSame(['A3:in:1', 'B:in:1', 'B:out:429', 'A3:out:429', 'A3:in:2', 'B:in:2', 'B:out:200', 'A3:out:200'], $this->trace, 'One entry per name, at the position of the first push.');
+    }
+
+    public function test_unnamed_middleware_always_stacks(): void
+    {
+        $this->pipeline->push($this->tracing('A'));
+        $this->pipeline->push($this->tracing('A'));
+
+        $this->pipeline->send($this->request());
+
+        $this->assertSame(['A:in:1', 'A:in:1', 'A:out:429', 'A:out:429', 'A:in:2', 'A:in:2', 'A:out:200', 'A:out:200'], $this->trace);
+    }
+
     public function test_removing_an_unknown_name_is_a_no_op(): void
     {
         $this->pipeline->push($this->tracing('A'), 'a');

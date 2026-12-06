@@ -46,6 +46,36 @@ class SignMiddlewareTest extends TestCase
         $this->pipeline = new Pipeline($this->fake, $this->sign, new RetryMiddleware(static fn (int $ms) => null));
     }
 
+    public function test_a_named_listener_replaces_the_one_registered_under_the_same_name(): void
+    {
+        $seen = [];
+        $this->sign->onRequest(function () use (&$seen): void {
+            $seen[] = 'unnamed';
+        });
+
+        foreach (['first', 'second', 'third'] as $label) {
+            $this->sign->onRequest(function () use (&$seen, $label): void {
+                $seen[] = $label;
+            }, 'audit');
+            $this->sign->onResponse(function () use (&$seen, $label): void {
+                $seen[] = "response:{$label}";
+            }, 'audit');
+        }
+
+        $this->pipeline->send($this->request());
+
+        $this->assertSame(['unnamed', 'third', 'response:third'], $seen);
+    }
+
+    public function test_the_duration_is_a_float_even_where_hrtime_returns_one(): void
+    {
+        // hrtime(true) is a float on 32-bit PHP; the measurement must accept both.
+        $elapsed = new \ReflectionMethod(SignMiddleware::class, 'elapsedMs');
+
+        $this->assertIsFloat($elapsed->invoke(null, 1.0E9));
+        $this->assertIsFloat($elapsed->invoke(null, 1));
+    }
+
     private function request(RawBody|MultipartBody|null $body = null, string $method = 'POST', string $path = '/v1/verifications'): Request
     {
         return new Request($method, 'https://api.test.com'.$path, $path, ['Accept' => 'application/json'], $body, RetryPolicy::interactive(3, 0), 30);

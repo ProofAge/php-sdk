@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.16.0 - 2026-12-06
+
+Runtime fixes from an audit on Alpine, 32-bit, serverless and Windows PHP, each now proved on its real
+environment by `runtimes/run.sh` in CI.
+
+### Fixed
+
+- A PHP without `ext-ctype` (Alpine's `php84` without `php84-ctype`) threw `Error: Call to undefined function
+  ctype_digit()` from `RetryMiddleware` after the request had been sent. The SDK no longer uses any extension that
+  `composer.json` does not require; a test fails if a call to one appears.
+- 32-bit PHP: `hrtime(true)` is a float there, and measuring the request duration threw a `TypeError` after the
+  request had been sent.
+- A PHP with `curl_exec` in `disable_functions`, or without ext-curl, no longer fails on the first request with a bare
+  `Error`: `new Client()` throws a `ProofAgeException` that names `Psr18HttpClient`.
+- TLS configuration failures (cURL errors 51, 58, 59, 60, 77 and 83, such as PHP on Windows without a CA bundle) are
+  `TransportException`s that are not retryable and report `requestMayHaveBeenSent() === false`. Before, error 60 and 77 were
+  retried, three times, with the delay in between.
+
+### Added
+
+- `ca_bundle` config key (and `new CurlHttpClient($caBundle)`): a CA file or directory for the bundled transport.
+  Without it, PHP on Windows with an empty `curl.cainfo` and `openssl.cafile` now asks libcurl for the Windows certificate
+  store (`CURLSSLOPT_NATIVE_CA`).
+- A middleware pushed with a name that is already registered replaces that entry in place instead of adding another.
+  `onRequest()`, `onResponse()` and `onError()` take an optional name with the same rule. A queue worker or Octane process
+  that registers on every job no longer stacks copies.
+- README: where to register middleware and listeners, settings for serverless hosts (a default call can take about 92
+  seconds, API Gateway allows 29), CA certificates.
+- `runtimes/`: a smoke script that runs the golden vectors, webhook verification and signed GET, POST, multipart and
+  download calls against a stand-in API that re-checks every signature with its own code, on `php:8.1` and `php:8.5`
+  (Alpine), Alpine's own `php84` with no ctype, 32-bit (`linux/386`), `bref/php-84` on a read-only file system, a PHP
+  without `curl_exec`, and Windows.
+
+### Changed
+
+- `phpunit.xml` fails on deprecations; the test echo server no longer needs ext-pcntl.
+
 ## 0.15.0 - 2026-11-21
 
 ### Added

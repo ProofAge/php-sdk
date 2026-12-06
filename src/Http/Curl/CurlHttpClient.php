@@ -45,7 +45,24 @@ final class CurlHttpClient implements HttpClient
         CURLE_COULDNT_RESOLVE_HOST,
         CURLE_COULDNT_CONNECT,
         CURLE_SSL_CONNECT_ERROR,
+        ...self::TLS_SETUP_ERRORS,
     ];
+
+    /**
+     * cURL errors of certificate verification and TLS configuration: 51 peer certificate or host
+     * name did not verify, 58 local certificate unusable, 59 cipher not usable, 60 the server's
+     * certificate is not signed by a trusted CA (no CA bundle, as on Windows PHP without
+     * curl.cainfo), 77 the CA bundle file or directory cannot be read, 83 issuer check failed.
+     * They come before any byte of the request is written and repeat identically on every
+     * attempt, so they are neither "maybe sent" nor worth retrying. Written as numbers: PHP
+     * does not define a constant for each of them.
+     */
+    private const TLS_SETUP_ERRORS = [51, 58, 59, 60, 77, 83];
+
+    /** CURLSSLOPT_NATIVE_CA: ask libcurl for the operating system's trust store. */
+    private const SSL_OPTION_NATIVE_CA = 16;
+
+    public function __construct(private readonly ?string $caBundle = null) {}
 
     public function send(Request $request): Response
     {
@@ -107,6 +124,8 @@ final class CurlHttpClient implements HttpClient
             },
         ]);
 
+        $this->configureTrust($handle);
+
         if ($postFields !== null) {
             curl_setopt($handle, CURLOPT_POSTFIELDS, $postFields);
         }
@@ -116,10 +135,16 @@ final class CurlHttpClient implements HttpClient
             $error = curl_error($handle);
             fclose($body);
 
+            $message = $error !== '' ? $error : "cURL error {$errno}";
+
+            if ($errno === 60 || $errno === 77) {
+                $message .= ' (PHP found no usable CA bundle: set the `ca_bundle` option of the client, or `curl.cainfo` in php.ini)';
+            }
+
             throw new TransportException(
-                $error !== '' ? $error : "cURL error {$errno}",
+                $message,
                 $errno,
-                retryable: ! in_array($errno, self::LOCAL_URL_ERRORS, true),
+                retryable: ! in_array($errno, self::LOCAL_URL_ERRORS, true) && ! in_array($errno, self::TLS_SETUP_ERRORS, true),
                 requestMayHaveBeenSent: ! in_array($errno, self::NOT_SENT_ERRORS, true),
             );
         }
@@ -135,6 +160,26 @@ final class CurlHttpClient implements HttpClient
         }
 
         return new Response($status, $responseHeaders, $stream, $request);
+    }
+
+    /**
+     * Where the CA certificates come from: the `ca_bundle` option when given. Otherwise PHP's own
+     * settings (curl.cainfo, openssl.cafile) and libcurl's defaults, with one addition: on
+     * Windows, where PHP ships no CA bundle and curl.cainfo is empty out of the box, libcurl is
+     * asked for the system's trust store (CURLSSLOPT_NATIVE_CA, libcurl 7.71+) instead of failing
+     * every request with error 60.
+     */
+    private function configureTrust(\CurlHandle $handle): void
+    {
+        if ($this->caBundle !== null && $this->caBundle !== '') {
+            curl_setopt($handle, is_dir($this->caBundle) ? CURLOPT_CAPATH : CURLOPT_CAINFO, $this->caBundle);
+
+            return;
+        }
+
+        if (PHP_OS_FAMILY === 'Windows' && (string) ini_get('curl.cainfo') === '' && (string) ini_get('openssl.cafile') === '') {
+            @curl_setopt($handle, CURLOPT_SSL_OPTIONS, self::SSL_OPTION_NATIVE_CA);
+        }
     }
 
     /**

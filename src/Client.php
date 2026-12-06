@@ -39,7 +39,7 @@ class Client
      * This package's version, reported in X-ProofAge-Sdk and User-Agent. Equal to the newest
      * released heading in CHANGELOG.md (tests/VersionTest.php); bumped in the release commit.
      */
-    public const VERSION = '0.15.0';
+    public const VERSION = '0.16.0';
 
     /** The API origin used when the config has no `base_url`. */
     public const DEFAULT_BASE_URL = 'https://api.proofage.net';
@@ -83,7 +83,7 @@ class Client
      * `name/version` tokens are prepended to X-ProofAge-Sdk (outermost first) and its products
      * to the default User-Agent. Nothing can remove this SDK's own token.
      *
-     * @param  array{api_key?: string, secret_key?: string, base_url?: string, version?: string, timeout?: int, retry_attempts?: int, retry_delay?: int, download_retry_attempts?: int, sdk_tokens?: list<string>, user_agent_prefix?: string}  $config
+     * @param  array{api_key?: string, secret_key?: string, base_url?: string, version?: string, timeout?: int, retry_attempts?: int, retry_delay?: int, download_retry_attempts?: int, sdk_tokens?: list<string>, user_agent_prefix?: string, ca_bundle?: string}  $config  `ca_bundle` is a CA file or directory for the bundled cURL transport; leave it out to use PHP's and the system's own
      * @param  HttpClient|null  $transport  defaults to CurlHttpClient
      * @param  ExceptionFactory|null  $exceptions  defaults to the SDK's own exception classes
      * @param  callable(int): void|null  $sleep  waits between retry attempts; receives microseconds and
@@ -107,10 +107,29 @@ class Client
 
         $this->validateConfig();
 
-        $this->transport = $transport ?? new CurlHttpClient;
+        $this->transport = $transport ?? $this->defaultTransport();
         $clock = new Clock;
         $this->sign = new SignMiddleware((string) $this->config['api_key'], new Signer((string) $this->config['secret_key']), $this->sdkIdentity(), $clock);
         $this->pipeline = new Pipeline($this->transport, $this->sign, new RetryMiddleware($sleep, $clock));
+    }
+
+    /**
+     * The bundled cURL transport, or a configuration error when this PHP cannot run it: ext-curl
+     * missing or curl_exec() in disable_functions (shared hosting, hardened containers). Without
+     * the check the first request would die in a bare `Error` after the client was built.
+     */
+    private function defaultTransport(): HttpClient
+    {
+        if (! function_exists('curl_init') || ! function_exists('curl_exec')) {
+            throw $this->exceptions->configuration(
+                'The bundled cURL transport needs ext-curl with curl_init() and curl_exec() enabled (check disable_functions). '
+                .'Pass a transport to the client instead, for example new \\ProofAge\\Sdk\\Http\\Psr18\\Psr18HttpClient($psr18Client, $requestFactory, $streamFactory).'
+            );
+        }
+
+        $caBundle = $this->config['ca_bundle'] ?? null;
+
+        return new CurlHttpClient(is_string($caBundle) && $caBundle !== '' ? $caBundle : null);
     }
 
     public function workspace(): WorkspaceResource
@@ -317,6 +336,11 @@ class Client
     /**
      * Runs once per HTTP attempt, before signing; first pushed is outermost.
      *
+     * Register middleware and listeners once, where the client is built (a service provider's
+     * boot, a container singleton), not per request or per job: a long-lived worker (queue
+     * worker, Octane, Swoole) keeps the client, and every registration stays on it. A `$name`
+     * makes registering again replace the earlier entry instead of adding another.
+     *
      * @param  callable(Request, callable(Request): Response): Response  $middleware
      */
     public function pushMiddleware(callable $middleware, ?string $name = null): static
@@ -333,26 +357,35 @@ class Client
         return $this;
     }
 
-    /** @param callable(Events\RequestEvent): void $listener */
-    public function onRequest(callable $listener): static
+    /**
+     * @param  callable(Events\RequestEvent): void  $listener
+     * @param  string|null  $name  a named listener replaces the one registered under that name
+     */
+    public function onRequest(callable $listener, ?string $name = null): static
     {
-        $this->sign->onRequest($listener);
+        $this->sign->onRequest($listener, $name);
 
         return $this;
     }
 
-    /** @param callable(Events\ResponseEvent): void $listener */
-    public function onResponse(callable $listener): static
+    /**
+     * @param  callable(Events\ResponseEvent): void  $listener
+     * @param  string|null  $name  a named listener replaces the one registered under that name
+     */
+    public function onResponse(callable $listener, ?string $name = null): static
     {
-        $this->sign->onResponse($listener);
+        $this->sign->onResponse($listener, $name);
 
         return $this;
     }
 
-    /** @param callable(Events\ErrorEvent): void $listener */
-    public function onError(callable $listener): static
+    /**
+     * @param  callable(Events\ErrorEvent): void  $listener
+     * @param  string|null  $name  a named listener replaces the one registered under that name
+     */
+    public function onError(callable $listener, ?string $name = null): static
     {
-        $this->sign->onError($listener);
+        $this->sign->onError($listener, $name);
 
         return $this;
     }
@@ -426,6 +459,12 @@ class Client
 
         foreach (['timeout' => 1, 'retry_attempts' => 0, 'retry_delay' => 0, 'download_retry_attempts' => 0] as $key => $minimum) {
             $this->config[$key] = $this->integerSetting($key, $minimum);
+        }
+
+        $caBundle = $this->config['ca_bundle'] ?? null;
+
+        if ($caBundle !== null && (! is_string($caBundle) || ! (is_file($caBundle) || is_dir($caBundle)))) {
+            throw $this->exceptions->configuration('ca_bundle must be the path of an existing CA bundle file or directory');
         }
 
         $this->config['sdk_tokens'] = $this->sdkTokensSetting();

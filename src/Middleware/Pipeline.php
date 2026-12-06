@@ -26,9 +26,25 @@ final class Pipeline
         private readonly RetryMiddleware $retry,
     ) {}
 
-    /** @param callable(Request, callable(Request): Response): Response $middleware */
+    /**
+     * Adds a middleware as the innermost user layer. A named one replaces the entry of the same
+     * name where it stands, so registering it again (a service provider booted twice, a queue
+     * worker or Octane process that builds the client on every job) does not stack copies.
+     *
+     * @param  callable(Request, callable(Request): Response): Response  $middleware
+     */
     public function push(callable $middleware, ?string $name = null): void
     {
+        if ($name !== null) {
+            foreach ($this->middleware as $index => $entry) {
+                if ($entry['name'] === $name) {
+                    $this->middleware[$index] = ['name' => $name, 'middleware' => $middleware];
+
+                    return;
+                }
+            }
+        }
+
         $this->middleware[] = ['name' => $name, 'middleware' => $middleware];
     }
 

@@ -26,13 +26,13 @@ use ProofAge\Sdk\Signing\Signer;
  */
 final class SignMiddleware
 {
-    /** @var list<callable(RequestEvent): void> */
+    /** @var array<int|string, callable(RequestEvent): void> */
     private array $onRequest = [];
 
-    /** @var list<callable(ResponseEvent): void> */
+    /** @var array<int|string, callable(ResponseEvent): void> */
     private array $onResponse = [];
 
-    /** @var list<callable(ErrorEvent): void> */
+    /** @var array<int|string, callable(ErrorEvent): void> */
     private array $onError = [];
 
     private readonly Clock $clock;
@@ -70,26 +70,50 @@ final class SignMiddleware
         ];
     }
 
-    /** @param callable(RequestEvent): void $listener */
-    public function onRequest(callable $listener): self
+    /**
+     * @param  callable(RequestEvent): void  $listener
+     * @param  string|null  $name  a named listener replaces the one registered under that name,
+     *                             so registering it again does not stack copies
+     */
+    public function onRequest(callable $listener, ?string $name = null): self
     {
-        $this->onRequest[] = $listener;
+        if ($name === null) {
+            $this->onRequest[] = $listener;
+        } else {
+            $this->onRequest["name:{$name}"] = $listener;
+        }
 
         return $this;
     }
 
-    /** @param callable(ResponseEvent): void $listener */
-    public function onResponse(callable $listener): self
+    /**
+     * @param  callable(ResponseEvent): void  $listener
+     * @param  string|null  $name  a named listener replaces the one registered under that name,
+     *                             so registering it again does not stack copies
+     */
+    public function onResponse(callable $listener, ?string $name = null): self
     {
-        $this->onResponse[] = $listener;
+        if ($name === null) {
+            $this->onResponse[] = $listener;
+        } else {
+            $this->onResponse["name:{$name}"] = $listener;
+        }
 
         return $this;
     }
 
-    /** @param callable(ErrorEvent): void $listener */
-    public function onError(callable $listener): self
+    /**
+     * @param  callable(ErrorEvent): void  $listener
+     * @param  string|null  $name  a named listener replaces the one registered under that name,
+     *                             so registering it again does not stack copies
+     */
+    public function onError(callable $listener, ?string $name = null): self
     {
-        $this->onError[] = $listener;
+        if ($name === null) {
+            $this->onError[] = $listener;
+        } else {
+            $this->onError["name:{$name}"] = $listener;
+        }
 
         return $this;
     }
@@ -140,7 +164,8 @@ final class SignMiddleware
         return $response;
     }
 
-    private static function elapsedMs(int $start): float
+    /** hrtime(true) is an int on 64-bit PHP and a float on 32-bit PHP, which has no int wide enough for nanoseconds. */
+    private static function elapsedMs(int|float $start): float
     {
         return (hrtime(true) - $start) / 1e6;
     }

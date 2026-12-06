@@ -109,7 +109,9 @@ final class RetryMiddleware
     {
         $stamp = $response->request->header('X-Timestamp');
 
-        return $stamp !== null && ctype_digit($stamp) ? (int) $stamp : null;
+        // preg_match, not ctype_digit(): ext-ctype is a separate package on some distributions (Alpine's
+        // php84 without php84-ctype) and this SDK does not require it.
+        return $stamp !== null && preg_match('/^\d+\z/', $stamp) === 1 ? (int) $stamp : null;
     }
 
     private static function isReplay(Response $response): bool

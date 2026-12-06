@@ -55,9 +55,9 @@ class ResourceSurfaceTest extends TestCase
         yield 'Client::makeStreamedRequest' => [Client::class, 'makeStreamedRequest', 'makeStreamedRequest(string $method, string $endpoint, ?string $sink = null): ProofAge\Sdk\Http\Response'];
         yield 'Client::pushMiddleware' => [Client::class, 'pushMiddleware', 'pushMiddleware(callable $middleware, ?string $name = null): static'];
         yield 'Client::removeMiddleware' => [Client::class, 'removeMiddleware', 'removeMiddleware(string $name): static'];
-        yield 'Client::onRequest' => [Client::class, 'onRequest', 'onRequest(callable $listener): static'];
-        yield 'Client::onResponse' => [Client::class, 'onResponse', 'onResponse(callable $listener): static'];
-        yield 'Client::onError' => [Client::class, 'onError', 'onError(callable $listener): static'];
+        yield 'Client::onRequest' => [Client::class, 'onRequest', 'onRequest(callable $listener, ?string $name = null): static'];
+        yield 'Client::onResponse' => [Client::class, 'onResponse', 'onResponse(callable $listener, ?string $name = null): static'];
+        yield 'Client::onError' => [Client::class, 'onError', 'onError(callable $listener, ?string $name = null): static'];
         yield 'Client::transport' => [Client::class, 'transport', 'transport(): ProofAge\Sdk\Http\HttpClient'];
     }
 

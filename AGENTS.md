@@ -18,6 +18,13 @@ neither is signed. The
 `base_url` config key defaults to `https://api.proofage.net`; a trailing `/{version}` on it is
 ignored, because the client appends the version itself; `version` defaults to `v1`.
 
+Runtime: needs ext-curl with `curl_exec()` enabled for the default transport (otherwise `new Client()` throws a
+`ProofAgeException` naming `Psr18HttpClient`, which works without curl). The `ca_bundle` config key points the bundled
+transport at a CA file or directory; a TLS/CA failure (cURL errors 51, 58, 59, 60, 77, 83) is a non-retryable
+`TransportException` with `requestMayHaveBeenSent() === false`. Register `pushMiddleware()` / `onRequest()` once where the
+client is built, with a name: the same name replaces the entry, so a long-lived worker does not stack copies. For
+serverless hosts set `timeout` 8 and `retry_attempts` 2 (the default worst case is about 92 seconds).
+
 ## Auth / HMAC
 
 - `X-API-Key`: workspace API key (plaintext; the server SHA256-hashes it).

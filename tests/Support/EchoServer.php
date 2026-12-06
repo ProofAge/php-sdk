@@ -78,7 +78,7 @@ final class EchoServer
 
         if ($status['running']) {
             exec(sprintf('pkill -TERM -P %d 2>/dev/null', $status['pid']));
-            proc_terminate($this->process, SIGTERM);
+            proc_terminate($this->process, 15); // SIGTERM; the SIGTERM constant needs ext-pcntl
         }
 
         proc_close($this->process);
