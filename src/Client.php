@@ -280,9 +280,7 @@ class Client
     public function makeStreamedRequest(string $method, string $endpoint, ?string $sink = null): Response
     {
         [$url, $path] = $this->resolve($endpoint);
-        $partial = $sink === null ? null : $sink.'.'.bin2hex(random_bytes(6)).'.part';
-
-        $request = new Request(
+        $request = fn (?string $partial): Request => new Request(
             $method,
             $url,
             $path,
@@ -291,15 +289,17 @@ class Client
             RetryPolicy::download($this->downloadRetryAttempts(), $this->retryDelay()),
             $this->timeout(),
             $partial,
-            $sink === null,
+            $partial === null,
         );
 
-        if ($sink === null || $partial === null) {
-            return $this->handleResponse($this->pipeline->send($request));
+        if ($sink === null) {
+            return $this->handleResponse($this->pipeline->send($request(null)));
         }
 
+        $partial = $sink.'.'.bin2hex(random_bytes(6)).'.part';
+
         try {
-            $response = $this->pipeline->send($request);
+            $response = $this->pipeline->send($request($partial));
         } catch (\Throwable $e) {
             @unlink($partial);
 
