@@ -74,6 +74,29 @@ class WebhookSignatureVerifierTest extends TestCase
         $this->assertTrue($verifier->verify($sent, $timestamp, $signature));
     }
 
+    public function test_the_canonical_fallback_runs_for_a_body_of_up_to_128_kib(): void
+    {
+        $verifier = new WebhookSignatureVerifier($this->secret);
+        $prefix = '{"ip_timezone":"Europe\\/Berlin","note":"';
+        $sent = $prefix.str_repeat('x', WebhookSignatureVerifier::CANONICAL_FALLBACK_MAX_BYTES - strlen($prefix) - 2).'"}';
+        $this->assertSame(WebhookSignatureVerifier::CANONICAL_FALLBACK_MAX_BYTES, strlen($sent));
+        $timestamp = time();
+        $signed = str_replace('\\/', '/', $sent);
+
+        $this->assertTrue($verifier->verify($sent, $timestamp, hash_hmac('sha256', $timestamp.'.'.$signed, $this->secret)));
+    }
+
+    public function test_a_body_over_128_kib_is_checked_against_its_raw_bytes_only(): void
+    {
+        $verifier = new WebhookSignatureVerifier($this->secret);
+        $sent = '{"ip_timezone":"Europe\\/Berlin","note":"'.str_repeat('x', 128 * 1024).'"}';
+        $signed = str_replace('\\/', '/', $sent);
+        $timestamp = time();
+
+        $this->assertFalse($verifier->verify($sent, $timestamp, hash_hmac('sha256', $timestamp.'.'.$signed, $this->secret)));
+        $this->assertTrue($verifier->verify($sent, $timestamp, hash_hmac('sha256', $timestamp.'.'.$sent, $this->secret)));
+    }
+
     public function test_verify_does_not_accept_a_canonical_signature_for_invalid_json(): void
     {
         $verifier = new WebhookSignatureVerifier($this->secret);

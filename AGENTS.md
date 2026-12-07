@@ -229,10 +229,12 @@ sent. The workspace webhook leaves out the same three when the workspace's
 Headers: `X-Auth-Client` (api key), `X-Timestamp` (unix seconds), `X-HMAC-Signature`
 (= hex HMAC-SHA256 of `{timestamp}.{rawJsonBody}` with the active secret key),
 `X-ProofAge-Webhook-Delivery-Id`. Verify with `ProofAge\Sdk\Webhooks\WebhookVerifier`
-(`verifyHeaders($headers, $rawBody)` throws `WebhookVerificationException` with `errorCode`
-`MISSING_SIGNATURE`, `MISSING_TIMESTAMP`, `MISSING_AUTH_CLIENT`, `INVALID_AUTH_CLIENT`,
-`TIMESTAMP_TOO_OLD` or `INVALID_SIGNATURE`, `statusCode` 401, and `toArray()` as the response
-body); in Laravel, the `proofage.verify_webhook` middleware of `proofage/laravel-client` wraps
+(`new WebhookVerifier($apiKey, $secretKey, $tolerance = 300, $maxBodyBytes = 1048576)`;
+`verifyHeaders($headers, $rawBody)` throws `WebhookVerificationException` with `errorCode`
+`PAYLOAD_TOO_LARGE` (`statusCode` 413, a body over `maxBodyBytes`, checked first and before any
+hashing), or `MISSING_SIGNATURE`, `MISSING_TIMESTAMP`, `MISSING_AUTH_CLIENT`, `INVALID_AUTH_CLIENT`,
+`TIMESTAMP_TOO_OLD` or `INVALID_SIGNATURE` (`statusCode` 401), and `toArray()` as the response
+body; the fallback to the body's JSON re-encoding runs only for bodies up to 128 KiB); in Laravel, the `proofage.verify_webhook` middleware of `proofage/laravel-client` wraps
 the same sequence.
 
 Body:

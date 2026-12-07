@@ -351,9 +351,12 @@ try {
 }
 ```
 
-Codes, in the order they are checked: `MISSING_SIGNATURE`, `MISSING_TIMESTAMP`,
-`MISSING_AUTH_CLIENT`, `INVALID_AUTH_CLIENT`, `TIMESTAMP_TOO_OLD`, `INVALID_SIGNATURE`. The
-timestamp tolerance defaults to 300 seconds (third constructor argument).
+Codes, in the order they are checked: `PAYLOAD_TOO_LARGE` (413), then `MISSING_SIGNATURE`,
+`MISSING_TIMESTAMP`, `MISSING_AUTH_CLIENT`, `INVALID_AUTH_CLIENT`, `TIMESTAMP_TOO_OLD`,
+`INVALID_SIGNATURE` (401). The timestamp tolerance defaults to 300 seconds (third constructor
+argument). A body over 1 MiB is refused before any hashing (fourth argument, `maxBodyBytes`). When
+the raw body does not verify, the verifier also tries the body's JSON re-encoding (a proxy or
+framework that re-serialised the JSON), but only for bodies up to 128 KiB.
 
 Read `event` before `status`. It is `status.updated` for a decision, and `data.updated` when someone
 on your team corrected document fields the reader got wrong: `status` is then the current one,

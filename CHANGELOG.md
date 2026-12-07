@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- `WebhookVerifier` refuses a body over 1 MiB as `PAYLOAD_TOO_LARGE` (413) before any other check or hashing. The limit
+  is the new fourth constructor argument, `maxBodyBytes`.
+- The fallback that re-encodes the body's JSON when the raw body does not verify now runs only for bodies up to
+  128 KiB (`WebhookSignatureVerifier::CANONICAL_FALLBACK_MAX_BYTES`). It decoded unauthenticated input of any size,
+  so anyone holding the API key could make every request cost a full JSON decode.
+
 ## 0.16.0 - 2026-12-06
 
 Runtime fixes from an audit on Alpine, 32-bit, serverless and Windows PHP, each now proved on its real

@@ -186,6 +186,51 @@ class WebhookVerifierTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
+    public function test_a_body_over_max_body_bytes_is_refused_with_413_before_any_other_check(): void
+    {
+        $verifier = new WebhookVerifier(self::API_KEY, self::SECRET, 300, 10);
+
+        try {
+            $verifier->verify(null, null, null, str_repeat('x', 11));
+            $this->fail('Expected a WebhookVerificationException.');
+        } catch (WebhookVerificationException $e) {
+            $this->assertSame('PAYLOAD_TOO_LARGE', $e->errorCode);
+            $this->assertSame(413, $e->statusCode);
+        }
+    }
+
+    public function test_a_body_of_exactly_max_body_bytes_passes(): void
+    {
+        $body = '{"status":"approved"}';
+        $timestamp = time();
+
+        (new WebhookVerifier(self::API_KEY, self::SECRET, 300, strlen($body)))
+            ->verify($this->sign($body, $timestamp), (string) $timestamp, self::API_KEY, $body);
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function test_the_default_limit_is_1_mib(): void
+    {
+        $this->assertSame(1024 * 1024, WebhookVerifier::DEFAULT_MAX_BODY_BYTES);
+        $body = '{"note":"'.str_repeat('x', 1024 * 1024).'"}';
+        $timestamp = time();
+
+        try {
+            $this->verifier()->verify($this->sign($body, $timestamp), (string) $timestamp, self::API_KEY, $body);
+            $this->fail('Expected a WebhookVerificationException.');
+        } catch (WebhookVerificationException $e) {
+            $this->assertSame('PAYLOAD_TOO_LARGE', $e->errorCode);
+        }
+    }
+
+    public function test_constructor_rejects_a_max_body_bytes_below_1(): void
+    {
+        $this->expectException(ProofAgeException::class);
+
+        new WebhookVerifier(self::API_KEY, self::SECRET, 300, 0);
+    }
+
     public function test_verify_headers_looks_headers_up_case_insensitively_and_accepts_lists(): void
     {
         $body = '{"status":"approved"}';

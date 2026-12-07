@@ -15,16 +15,25 @@ use ProofAge\Sdk\Exceptions\WebhookVerificationException;
  * The codes and messages are those of the proofage/laravel-client middleware and are
  * part of the documented contract. CONFIGURATION_ERROR stays with the middleware: it is
  * about config resolution, which the SDK does not do.
+ *
+ * A body over $maxBodyBytes is refused first, as PAYLOAD_TOO_LARGE (413), before any hashing.
  */
 final class WebhookVerifier
 {
+    public const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
+
     private readonly WebhookSignatureVerifier $signatures;
 
     public function __construct(
         #[\SensitiveParameter] private readonly string $apiKey,
         #[\SensitiveParameter] string $secretKey,
         int $tolerance = 300,
+        private readonly int $maxBodyBytes = self::DEFAULT_MAX_BODY_BYTES,
     ) {
+        if ($maxBodyBytes < 1) {
+            throw new ProofAgeException('maxBodyBytes must be at least 1');
+        }
+
         if ($apiKey === '') {
             throw new ProofAgeException('API key is required');
         }
@@ -39,16 +48,17 @@ final class WebhookVerifier
     /**
      * print_r() and var_dump() show the API key masked; the signature verifier masks the secret.
      *
-     * @return array{apiKey: string, signatures: WebhookSignatureVerifier}
+     * @return array{apiKey: string, signatures: WebhookSignatureVerifier, maxBodyBytes: int}
      */
     public function __debugInfo(): array
     {
-        return ['apiKey' => '****'.substr($this->apiKey, -4), 'signatures' => $this->signatures];
+        return ['apiKey' => '****'.substr($this->apiKey, -4), 'signatures' => $this->signatures, 'maxBodyBytes' => $this->maxBodyBytes];
     }
 
     /**
-     * @throws WebhookVerificationException with, in this order: MISSING_SIGNATURE, MISSING_TIMESTAMP,
-     *                                      MISSING_AUTH_CLIENT, INVALID_AUTH_CLIENT, TIMESTAMP_TOO_OLD, INVALID_SIGNATURE
+     * @throws WebhookVerificationException with, in this order: PAYLOAD_TOO_LARGE (413), MISSING_SIGNATURE,
+     *                                      MISSING_TIMESTAMP, MISSING_AUTH_CLIENT, INVALID_AUTH_CLIENT,
+     *                                      TIMESTAMP_TOO_OLD, INVALID_SIGNATURE (all 401)
      */
     public function verify(
         ?string $signature,
@@ -56,6 +66,10 @@ final class WebhookVerifier
         #[\SensitiveParameter] ?string $authClient,
         #[\SensitiveParameter] string $rawBody,
     ): void {
+        if (strlen($rawBody) > $this->maxBodyBytes) {
+            throw new WebhookVerificationException('PAYLOAD_TOO_LARGE', 'The webhook body is too large', 413);
+        }
+
         if (! $signature) {
             throw new WebhookVerificationException('MISSING_SIGNATURE', 'X-HMAC-Signature header is required');
         }
