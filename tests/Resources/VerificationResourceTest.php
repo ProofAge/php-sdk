@@ -1029,6 +1029,38 @@ class VerificationResourceTest extends TestCase
         );
     }
 
+    public function test_set_test_outcome_sends_the_document_values_in_the_body(): void
+    {
+        $client = $this->makeFakedClient([
+            'api.test.com/v1/verifications/ver_123/test-outcome' => FakeHttpClient::json(self::verification('ver_123', 'approved')),
+        ]);
+        $data = [
+            'status' => 'approved',
+            'document' => ['type' => 'passport', 'first_name' => 'Ada', 'middle_name' => null, 'date_of_birth' => '2010-05-01'],
+        ];
+
+        $client->verifications('ver_123')->setTestOutcome($data);
+
+        $expectedBody = json_encode($data);
+        $sent = $this->fake->sent()[0];
+        $this->assertSame($expectedBody, $sent->body?->bytes);
+        $this->assertSame(
+            TimestampedSignature::forRequest($sent, 'POST/v1/verifications/ver_123/test-outcome'.$expectedBody, 'test-secret-key'),
+            $sent->header('X-HMAC-Signature'),
+        );
+    }
+
+    public function test_set_test_outcome_without_a_document_sends_no_document_key(): void
+    {
+        $client = $this->makeFakedClient([
+            'api.test.com/v1/verifications/ver_123/test-outcome' => FakeHttpClient::json(self::verification('ver_123', 'approved')),
+        ]);
+
+        $client->verifications('ver_123')->setTestOutcome(['status' => 'approved']);
+
+        $this->assertSame('{"status":"approved"}', $this->fake->sent()[0]->body?->bytes);
+    }
+
     public function test_set_test_outcome_is_not_retried_after_a_server_error(): void
     {
         $client = $this->makeFakedClient([

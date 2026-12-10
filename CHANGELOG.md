@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0 - 2026-12-11
+
+### Added
+
+- `verifications($id)->setTestOutcome()` takes an optional `document` array: the document values a test outcome
+  carries instead of made-up ones (test workspaces only; not with `review`). The bundled spec is updated.
+
 ## 0.17.0 - 2026-12-07
 
 ### Security

@@ -544,13 +544,37 @@ class VerificationResource
      * `reason` is a note kept with a `resubmission_requested` outcome in the verification's
      * history, at most 1000 characters; it is not the decision `reason` code.
      *
+     * Nobody reads a document in a test workspace, so in a document check `approved`, `declined`
+     * and `resubmission_requested` fill it with made-up values. `document` chooses values instead,
+     * by the names document() returns; the ones left out stay made up. An age workspace takes
+     * `type`, `issuing_country`, `issuing_subdivision`, `first_name`, `last_name`,
+     * `date_of_birth` and `document_number`; a KYC workspace takes all of them. It is refused with
+     * `review` and for a check that reads no document. Countries are ISO 3166-1 alpha-2, dates
+     * are `YYYY-MM-DD`.
+     *
      * Returns the verification in the shape find() returns. A live workspace throws a
      * ProofAgeException with getCode() 403 and getErrorCode() TEST_WORKSPACE_ONLY; a verification
      * already in a final status throws a ValidationException with getErrorCode() INVALID_STATUS.
      *
      * @param  array{
      *     status: 'approved'|'declined'|'review'|'resubmission_requested',
-     *     reason?: string|null
+     *     reason?: string|null,
+     *     document?: array{
+     *         type?: 'passport'|'id'|'driver_license'|'residence_permit'|'other'|null,
+     *         issuing_country?: string|null,
+     *         issuing_subdivision?: string|null,
+     *         first_name?: string|null,
+     *         middle_name?: string|null,
+     *         last_name?: string|null,
+     *         date_of_birth?: string|null,
+     *         gender?: 'F'|'M'|'X'|null,
+     *         nationality?: string|null,
+     *         place_of_birth?: string|null,
+     *         address?: string|null,
+     *         document_number?: string|null,
+     *         issue_date?: string|null,
+     *         expiry_date?: string|null
+     *     }
      * }  $data
      * @return array{
      *     id: string,

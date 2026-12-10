@@ -100,7 +100,7 @@ class ApiContractMap
             ],
             'verifications.setTestOutcome' => [
                 'method' => 'POST', 'path' => '/verifications/{verification}/test-outcome', 'operationId' => 'setTestVerificationOutcome',
-                'request' => ['status', 'reason'],
+                'request' => ['status', 'reason', 'document'],
                 'response' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth'],
             ],
             'webhookSubscriptions.create' => [

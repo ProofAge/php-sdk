@@ -182,6 +182,19 @@ $client->verifications($id)->setTestOutcome(['status' => 'approved']);
 $client->verifications($id)->setTestOutcome(['status' => 'resubmission_requested', 'reason' => 'Blurry photo']);
 ```
 
+In a document check the outcome carries made-up document values (none with `review`). Pass `document`
+to choose some of them; the rest stay made up:
+
+```php
+$client->verifications($id)->setTestOutcome([
+    'status' => 'approved',
+    'document' => ['first_name' => 'Ada', 'date_of_birth' => '2010-05-01'],
+]);
+```
+
+The keys are the ones `document()` returns. An age workspace takes fewer of them than a KYC one; the
+method's PHPDoc and `AGENTS.md` list them. `document` is refused with `review`.
+
 ### Erasing personal data
 
 ```php
