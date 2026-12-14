@@ -9,6 +9,7 @@ use ProofAge\Sdk\Enums\BlockFaceReasonCode;
 use ProofAge\Sdk\Enums\ErasureReasonCode;
 use ProofAge\Sdk\Enums\VerificationStatus;
 use ProofAge\Sdk\Http\Body\FilePart;
+use ProofAge\Sdk\Http\PathSegment;
 use ProofAge\Sdk\Http\Response;
 use Psr\Http\Message\StreamInterface;
 
@@ -26,6 +27,16 @@ class VerificationResource
     {
         $this->client = $client;
         $this->verificationId = $verificationId;
+    }
+
+    /**
+     * The bound verification id as one path segment.
+     *
+     * @throws \InvalidArgumentException for an id that cannot be one segment ({@see PathSegment::of()})
+     */
+    private function verificationSegment(): string
+    {
+        return PathSegment::of((string) $this->verificationId, 'verification id');
     }
 
     /**
@@ -117,7 +128,7 @@ class VerificationResource
      */
     public function find(string $id): ?array
     {
-        $response = $this->client->makeRequest('GET', "verifications/{$id}");
+        $response = $this->client->makeRequest('GET', 'verifications/'.PathSegment::of($id, 'verification id'));
 
         return $response->json();
     }
@@ -229,7 +240,7 @@ class VerificationResource
 
         $response = $this->client->makeRequest(
             'POST',
-            "verifications/{$this->verificationId}/consent",
+            "verifications/{$this->verificationSegment()}/consent",
             $data
         );
 
@@ -287,7 +298,7 @@ class VerificationResource
 
         $this->client->makeRequest(
             'POST',
-            "verifications/{$this->verificationId}/media",
+            "verifications/{$this->verificationSegment()}/media",
             $formData,
             $files
         );
@@ -313,7 +324,7 @@ class VerificationResource
 
         $this->client->makeRequest(
             'POST',
-            "verifications/{$this->verificationId}/submit"
+            "verifications/{$this->verificationSegment()}/submit"
         );
 
         return null;
@@ -350,7 +361,7 @@ class VerificationResource
 
         $response = $this->client->makeRequest(
             'GET',
-            "verifications/{$this->verificationId}/document"
+            "verifications/{$this->verificationSegment()}/document"
         );
 
         return $response->json();
@@ -407,7 +418,7 @@ class VerificationResource
 
         return $this->client->makeStreamedRequest(
             'GET',
-            "verifications/{$this->verificationId}/media/{$mediaId}",
+            "verifications/{$this->verificationSegment()}/media/".PathSegment::of($mediaId, 'media id'),
             $sink,
         );
     }
@@ -439,7 +450,7 @@ class VerificationResource
 
         $response = $this->client->makeRequest(
             'GET',
-            "verifications/{$this->verificationId}/estimation"
+            "verifications/{$this->verificationSegment()}/estimation"
         );
 
         return $response->json();
@@ -466,7 +477,7 @@ class VerificationResource
 
         $response = $this->client->makeRequest(
             'POST',
-            "verifications/{$this->verificationId}/blocked-face",
+            "verifications/{$this->verificationSegment()}/blocked-face",
             $data ?? []
         );
 
@@ -527,7 +538,7 @@ class VerificationResource
 
         $response = $this->client->makeNonIdempotentRequest(
             'DELETE',
-            "verifications/{$this->verificationId}/personal-data",
+            "verifications/{$this->verificationSegment()}/personal-data",
             $data
         );
 
@@ -603,7 +614,7 @@ class VerificationResource
 
         $response = $this->client->makeRequest(
             'POST',
-            "verifications/{$this->verificationId}/test-outcome",
+            "verifications/{$this->verificationSegment()}/test-outcome",
             $data
         );
 

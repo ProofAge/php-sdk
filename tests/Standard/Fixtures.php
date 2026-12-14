@@ -41,6 +41,7 @@ final class Fixtures
         'error.response' => ErrorsTest::class,
         'error.transport' => ErrorsTest::class,
         'retry.sequence' => RetryTest::class,
+        'path.segment' => PathEncodingTest::class,
     ];
 
     /** @return array<string, mixed> */

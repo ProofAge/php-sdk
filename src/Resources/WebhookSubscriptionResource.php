@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ProofAge\Sdk\Resources;
 
 use ProofAge\Sdk\Client;
+use ProofAge\Sdk\Http\PathSegment;
 
 /**
  * Webhook subscriptions (REST hooks): URLs that receive the decision webhooks in addition to
@@ -92,6 +93,6 @@ class WebhookSubscriptionResource
      */
     public function delete(string $id): void
     {
-        $this->client->makeRequest('DELETE', "webhook-subscriptions/{$id}");
+        $this->client->makeRequest('DELETE', 'webhook-subscriptions/'.PathSegment::of($id, 'subscription id'));
     }
 }
