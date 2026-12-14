@@ -1,0 +1,29 @@
+name: Drift
+
+# Weekly: the bundled spec and the vendored SDK standard against the live ones. GitHub turns a schedule off
+# after 60 days without a push to the repository.
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+jobs:
+  drift:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: '8.4'
+        coverage: none
+
+    # No Composer install: the script uses no package; it shells out to git, which the runner has.
+    - name: Check the bundled spec and the vendored standard
+      run: php scripts/check-drift.php

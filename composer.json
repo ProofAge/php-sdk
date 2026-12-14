@@ -51,7 +51,8 @@
             "@php scripts/sync-standard.php",
             "@php scripts/generate-facts.php"
         ],
-        "check-release": "@php scripts/check-release.php"
+        "check-release": "@php scripts/check-release.php",
+        "check-drift": "@php scripts/check-drift.php"
     },
     "minimum-stability": "stable",
     "prefer-stable": true
