@@ -66,16 +66,37 @@ final class Psr18HttpClient implements HttpClient
 
         $stream = $psrResponse->getBody();
 
-        if ($request->sink !== null) {
-            $sink = ResourceStream::open($request->sink, 'wb');
+        if ($request->sink !== null || $request->stream) {
+            // A download is copied out of the client's stream here, so a failure while reading it (a connection
+            // reset mid-body, a timeout) is the network kind with its cause, never a raw exception later on.
+            $target = $request->sink !== null ? ResourceStream::open($request->sink, 'wb') : new ResourceStream(ResourceStream::temp());
 
-            while (! $stream->eof()) {
-                $sink->write($stream->read(65536));
+            while (true) {
+                try {
+                    if ($stream->eof()) {
+                        break;
+                    }
+
+                    $chunk = $stream->read(65536);
+                } catch (\Throwable $e) {
+                    $target->close();
+                    $stream->close();
+
+                    throw new TransportException('Reading the response body failed: '.$e->getMessage(), 0, $e);
+                }
+
+                $target->write($chunk);
             }
 
-            $sink->close();
             $stream->close();
-            $stream = ResourceStream::open($request->sink, 'rb');
+
+            if ($request->sink !== null) {
+                $target->close();
+                $stream = ResourceStream::open($request->sink, 'rb');
+            } else {
+                $target->rewind();
+                $stream = $target;
+            }
         }
 
         return new Response($psrResponse->getStatusCode(), $psrResponse->getHeaders(), $stream, $request);
