@@ -8,6 +8,7 @@ use ProofAge\Sdk\Client;
 use ProofAge\Sdk\Enums\BlockFaceReasonCode;
 use ProofAge\Sdk\Enums\ErasureReasonCode;
 use ProofAge\Sdk\Enums\VerificationStatus;
+use ProofAge\Sdk\Exceptions\ProofAgeException;
 use ProofAge\Sdk\Http\Body\FilePart;
 use ProofAge\Sdk\Http\PathSegment;
 use ProofAge\Sdk\Http\Response;
@@ -186,8 +187,10 @@ class VerificationResource
      * Every verification the list call returns, page after page: `list($query)`, then `list()` with the
      * previous page's `next_cursor`, until it is null. Takes the same `$query` as list() (a `cursor` in
      * it is the place to start). Nothing is requested until the first item is asked for, and no page is
-     * requested after the consumer stops. An empty page that carries a cursor is followed; a cursor equal
-     * to the one just sent ends the iteration instead of looping.
+     * requested after the consumer stops. An empty page that carries a cursor is followed. A `next_cursor` the
+     * same walk has already seen (the one just sent, or an earlier one: A, B, A) throws a ProofAgeException
+     * instead of looping. Every call to iterate() is a new walk from the first page.
+     *
      *
      * @param  array{
      *     status?: string|list<string>|null,
@@ -196,10 +199,13 @@ class VerificationResource
      *     cursor?: string|null
      * }  $query
      * @return \Generator<int, array<string, mixed>>
+     *
+     * @throws ProofAgeException on a repeated cursor
      */
     public function iterate(array $query = []): \Generator
     {
         $key = 0;
+        $seen = isset($query['cursor']) ? [$query['cursor'] => true] : [];
 
         while (true) {
             $page = $this->list($query);
@@ -210,10 +216,15 @@ class VerificationResource
 
             $next = $page['next_cursor'] ?? null;
 
-            if (! is_string($next) || $next === '' || $next === ($query['cursor'] ?? null)) {
+            if (! is_string($next) || $next === '') {
                 return;
             }
 
+            if (isset($seen[$next])) {
+                throw new ProofAgeException("The API answered a next_cursor this walk has already seen ({$next}); stopping instead of looping for ever");
+            }
+
+            $seen[$next] = true;
             $query['cursor'] = $next;
         }
     }

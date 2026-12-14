@@ -7,6 +7,7 @@ namespace ProofAge\Sdk\Tests\Standard;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ProofAge\Sdk\Client;
+use ProofAge\Sdk\Exceptions\ProofAgeException;
 use ProofAge\Sdk\Http\Request;
 use ProofAge\Sdk\Http\Response;
 use ProofAge\Sdk\Testing\FakeHttpClient;
@@ -89,7 +90,7 @@ class PaginationTest extends TestCase
         $fake->assertSentCount(2);
     }
 
-    public function test_a_cursor_answered_back_ends_the_iteration(): void
+    public function test_a_cursor_answered_back_stops_with_an_error_after_the_items_already_read(): void
     {
         $fake = new FakeHttpClient(['*' => [
             FakeHttpClient::json(['data' => [['id' => 'a']], 'next_cursor' => 'c1']),
@@ -97,9 +98,67 @@ class PaginationTest extends TestCase
             FakeHttpClient::json(['data' => [['id' => 'never']], 'next_cursor' => null]),
         ]]);
         $client = new Client(['api_key' => 'k', 'secret_key' => 's'], $fake);
+        $seen = [];
 
-        $this->assertCount(2, iterator_to_array($client->verifications()->iterate()));
+        try {
+            foreach ($client->verifications()->iterate() as $verification) {
+                $seen[] = $verification['id'];
+            }
+            $this->fail('Expected a ProofAgeException.');
+        } catch (ProofAgeException $e) {
+            $this->assertStringContainsString('cursor', $e->getMessage());
+        }
+
+        $this->assertSame(['a', 'b'], $seen);
         $fake->assertSentCount(2);
+    }
+
+    public function test_any_cursor_already_seen_in_the_walk_stops_the_iteration_not_only_the_last_one(): void
+    {
+        $fake = new FakeHttpClient(['*' => [
+            FakeHttpClient::json(['data' => [['id' => 'a']], 'next_cursor' => 'A']),
+            FakeHttpClient::json(['data' => [['id' => 'b']], 'next_cursor' => 'B']),
+            FakeHttpClient::json(['data' => [['id' => 'c']], 'next_cursor' => 'A']),
+            FakeHttpClient::json(['data' => [['id' => 'never']], 'next_cursor' => null]),
+        ]]);
+        $client = new Client(['api_key' => 's', 'secret_key' => 's'], $fake);
+
+        $this->expectException(ProofAgeException::class);
+
+        try {
+            iterator_to_array($client->verifications()->iterate());
+        } finally {
+            $fake->assertSentCount(3);
+        }
+    }
+
+    public function test_a_cursor_the_caller_started_from_counts_as_seen(): void
+    {
+        $fake = new FakeHttpClient(['*' => [FakeHttpClient::json(['data' => [], 'next_cursor' => 'start'])]]);
+        $client = new Client(['api_key' => 'k', 'secret_key' => 's'], $fake);
+
+        $this->expectException(ProofAgeException::class);
+
+        iterator_to_array($client->verifications()->iterate(['cursor' => 'start']));
+    }
+
+    public function test_iterating_again_starts_from_the_first_page(): void
+    {
+        $page = static fn (): array => [
+            FakeHttpClient::json(['data' => [['id' => 'a']], 'next_cursor' => 'c1']),
+            FakeHttpClient::json(['data' => [['id' => 'b']], 'next_cursor' => null]),
+        ];
+        $fake = new FakeHttpClient(['*' => [...$page(), ...$page()]]);
+        $client = new Client(['api_key' => 'k', 'secret_key' => 's'], $fake);
+        $resource = $client->verifications();
+
+        foreach ([1, 2] as $round) {
+            $ids = array_map(static fn (array $v): string => $v['id'], iterator_to_array($resource->iterate(), false));
+            $this->assertSame(['a', 'b'], $ids, "round {$round}");
+        }
+
+        $this->assertSame($fake->sent()[0]->url, $fake->sent()[2]->url, 'the second walk starts from page one');
+        $fake->assertSentCount(4);
     }
 
     /** @return array<string, string> percent-decoded; `+` stays a plus (this is not form decoding) */
