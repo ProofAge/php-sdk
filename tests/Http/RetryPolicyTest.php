@@ -57,7 +57,7 @@ class RetryPolicyTest extends TestCase
         $this->assertTrue(RetryPolicy::interactive()->shouldRetry($this->request(), null, $refused));
         $this->assertTrue(RetryPolicy::interactive()->shouldRetry($this->request(), null, $timedOut));
         $this->assertTrue(RetryPolicy::download()->shouldRetry($this->request(), null, $refused));
-        $this->assertTrue(RetryPolicy::download()->shouldRetry($this->request(), null, $timedOut));
+        $this->assertFalse(RetryPolicy::download()->shouldRetry($this->request(), null, $timedOut), 'A download that may have started is never retried.');
     }
 
     public function test_a_post_is_retried_after_a_transport_failure_only_when_it_was_never_sent(): void

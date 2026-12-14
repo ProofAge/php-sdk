@@ -52,7 +52,7 @@ says which SDK sent it: `X-ProofAge-Sdk: php/0.3.0` and `User-Agent: ProofAge-PH
 | `retry_attempts` | `3` | Attempts for interactive requests; see [Retries](#retries) |
 | `retry_delay` | `1000` | Milliseconds between attempts, constant; an integer, 0 allowed |
 | `retry_after_cap` | `60` | Seconds: the longest `Retry-After` the SDK waits out on a 429; a longer one throws `RateLimitException` at once. `0` stops every `Retry-After` wait (see [Retries](#retries)) |
-| `download_retry_attempts` | `1` | Attempts for media downloads; only a transport failure is retried, never an HTTP status |
+| `download_retry_attempts` | `1` | Attempts for media downloads; opt-in extension beyond standard v1: above 1 it retries only a connection failure before the request left, never an HTTP status, a timeout or a failure mid-body |
 | `ca_bundle` | PHP's and the system's | Path of a CA bundle file (or a directory of certificates) for the bundled cURL transport; see [Transports](#transports) |
 | `sdk_tokens` | `[]` | For a package wrapping this SDK: `name/version` tokens prepended to `X-ProofAge-Sdk` |
 | `user_agent_prefix` | `''` | For a package wrapping this SDK: `Name/version` products prepended to the default `User-Agent` |
@@ -60,7 +60,7 @@ says which SDK sent it: `X-ProofAge-Sdk: php/0.3.0` and `User-Agent: ProofAge-PH
 ### Serverless and other short-lived hosts
 
 With the defaults one call can take about 210 seconds in the worst case (3 attempts of 30 seconds = 90, plus
-(attempts - 1) = 2 `Retry-After` waits of up to the 60-second cap = 120). AWS API Gateway cuts an HTTP request at 29 seconds, Lambda behind it is billed for every
+(attempts - 1) = 2 `Retry-After` waits of up to the 60-second cap = 120; the uncounted resends after a 401 `REPLAYED_REQUEST` or `TIMESTAMP_OUT_OF_RANGE` can add one more request each). AWS API Gateway cuts an HTTP request at 29 seconds, Lambda behind it is billed for every
 second, and the same goes for Bref, Laravel Vapor and similar hosts. Keep the whole call inside the platform's
 limit:
 
@@ -311,8 +311,9 @@ read instead of an HTML page.
 
 With the bundled cURL transport the body is received into `php://temp`, which spills to disk past
 2 MB, and is never held as a PHP string. Downloads never retry an HTTP status (429 included): they
-usually run from a queue whose own backoff owns the wait. Raise `download_retry_attempts` to retry
-connection failures only.
+usually run from a queue whose own backoff owns the wait. `download_retry_attempts` (default 1, no retry) is an
+opt-in extension beyond standard v1: raised, it retries only a connection failure before the request left, never a
+timeout or a failure mid-body.
 
 `downloadMediaTo()` writes to a temporary file next to the destination and renames it into place
 only after a 2xx; a 404 or a timeout leaves nothing at the destination (and a file already there

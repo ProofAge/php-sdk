@@ -809,4 +809,33 @@ class ClientTest extends TestCase
     {
         $this->assertFalse((new \ReflectionClass(Client::class))->isFinal());
     }
+
+    public function test_a_download_is_retried_only_when_the_request_never_left(): void
+    {
+        $fake = new FakeHttpClient(['*' => [FakeHttpClient::failedConnection(), FakeHttpClient::raw('bytes', 200)]]);
+        $client = new Client(['api_key' => 'k', 'secret_key' => 's', 'download_retry_attempts' => 3, 'retry_delay' => 0], $fake);
+
+        $this->assertSame('bytes', $client->makeStreamedRequest('GET', 'verifications/v/media/m')->body());
+        $fake->assertSentCount(2);
+    }
+
+    public function test_a_failure_after_the_request_left_or_mid_body_is_not_retried_even_with_more_attempts(): void
+    {
+        foreach (['Reading the response body failed: connection reset', 'Operation timed out'] as $message) {
+            $fake = new FakeHttpClient(['*' => [
+                static fn (): never => throw new TransportException($message, 18),
+                FakeHttpClient::raw('bytes', 200),
+            ]]);
+            $client = new Client(['api_key' => 'k', 'secret_key' => 's', 'download_retry_attempts' => 3, 'retry_delay' => 0], $fake);
+
+            try {
+                $client->makeStreamedRequest('GET', 'verifications/v/media/m');
+                $this->fail('Expected a TransportException.');
+            } catch (TransportException $e) {
+                $this->assertSame($message, $e->getMessage());
+            }
+
+            $fake->assertSentCount(1);
+        }
+    }
 }

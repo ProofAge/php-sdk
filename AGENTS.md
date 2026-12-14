@@ -25,7 +25,7 @@ Runtime: needs ext-curl with `curl_exec()` enabled for the default transport (ot
 transport at a CA file or directory; a TLS/CA failure (cURL errors 51, 58, 59, 60, 77, 83) is a non-retryable
 `TransportException` with `requestMayHaveBeenSent() === false`. Register `pushMiddleware()` / `onRequest()` once where the
 client is built, with a name: the same name replaces the entry, so a long-lived worker does not stack copies. For
-serverless hosts set `timeout` 8, `retry_attempts` 2 and `retry_after_cap` 0 or a few seconds (the default worst case is about 210 seconds: 3 attempts of 30 seconds = 90, plus (attempts - 1) = 2 Retry-After waits of up to the 60-second cap = 120).
+serverless hosts set `timeout` 8, `retry_attempts` 2 and `retry_after_cap` 0 or a few seconds (the default worst case is about 210 seconds: 3 attempts of 30 seconds = 90, plus (attempts - 1) = 2 Retry-After waits of up to the 60-second cap = 120; the uncounted resends after a 401 REPLAYED_REQUEST or TIMESTAMP_OUT_OF_RANGE can add one more request each).
 
 ## Auth / HMAC
 
@@ -108,7 +108,7 @@ Document semantics. `null` means the field was not read or is not printed on tha
 
 ### GET /verifications/{verification}/media/{media} — `$client->verifications($id)->downloadMedia($mediaId)`
 Request: none. `{media}` is `media[].id` from document().
-Response: the image bytes, `Content-Type` from the file (e.g. `image/jpeg`). The SDK sends `Accept: application/json, */*;q=0.8` so a 403/404 comes back as JSON. `downloadMedia()` returns a PSR-7 `StreamInterface`; `downloadMediaTo($mediaId, $path)` streams to disk and returns the path. Downloads do not retry HTTP failures — 429 included — because they run from a queue whose backoff owns the wait; raise `download_retry_attempts` (default 1) to retry connection failures only. Error: `404 { error: { code: "MEDIA_NOT_FOUND", message } }` when the media is purged, past retention, or not part of this verification. `url` is null when the media has been purged or is past retention, so check it before downloading rather than treating a 404 as normal.
+Response: the image bytes, `Content-Type` from the file (e.g. `image/jpeg`). The SDK sends `Accept: application/json, */*;q=0.8` so a 403/404 comes back as JSON. `downloadMedia()` returns a PSR-7 `StreamInterface`; `downloadMediaTo($mediaId, $path)` streams to disk and returns the path. Downloads do not retry HTTP failures — 429 included — because they run from a queue whose backoff owns the wait; `download_retry_attempts` (default 1 = no retry) is an opt-in extension beyond standard v1: raised, it retries only a connection failure before the request left (DNS, connection refused, TLS handshake), never a timeout or a failure mid-body. Error: `404 { error: { code: "MEDIA_NOT_FOUND", message } }` when the media is purged, past retention, or not part of this verification. `url` is null when the media has been purged or is past retention, so check it before downloading rather than treating a 404 as normal.
 
 ### GET /verifications/{verification}/estimation — `$client->verifications($id)->estimation()`
 Request: none.
@@ -252,7 +252,7 @@ exception reads each:
 | `{ message }` | 403 access denied, 404 `Resource not found` | `message` | `null` | the whole body |
 
 A failure below HTTP — connection refused, DNS, TLS, timeout — throws `TransportException`, which
-never carries a response. A media download is never retried after an HTTP status (a 429 raises `RateLimitException` at once) and, by default, not after a transport failure either (`download_retry_attempts` is 1; raising it is an opt-in). A failure while the download body is being read (a connection reset mid-body) is a `TransportException` with the cause in `getPrevious()`; a local file error from `downloadMediaTo()` (the destination cannot be written or renamed) stays a `\RuntimeException`. A missing or malformed id (empty, `.`, `..`, or containing `/`, `?` or `#`) throws `\InvalidArgumentException` before anything is sent. Every SDK exception implements `ProofAge\Sdk\Exceptions\ExceptionInterface`.
+never carries a response. A media download is never retried after an HTTP status (a 429 raises `RateLimitException` at once) and, by default, not after a transport failure either (`download_retry_attempts` is 1; raising it is an opt-in extension beyond standard v1 that retries only a connection failure before the request left, never a timeout or a failure mid-body). A failure while the download body is being read (a connection reset mid-body) is a `TransportException` with the cause in `getPrevious()`; a local file error from `downloadMediaTo()` (the destination cannot be written or renamed) stays a `\RuntimeException`. A missing or malformed id (empty, `.`, `..`, or containing `/`, `?` or `#`) throws `\InvalidArgumentException` before anything is sent. Every SDK exception implements `ProofAge\Sdk\Exceptions\ExceptionInterface`.
 
 ## Outbound webhook (ProofAge → the workspace's webhook URL)
 

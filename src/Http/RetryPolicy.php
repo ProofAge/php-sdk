@@ -122,21 +122,23 @@ final class RetryPolicy
     }
 
     /**
-     * ProofAgeClient::newDownloadHttpRequest(): a transport failure only, never an HTTP status.
+     * ProofAgeClient::newDownloadHttpRequest(): never an HTTP status, and a transport failure only when the
+     * request never left (DNS, connection refused, TLS handshake).
      *
      * A download runs from a queue whose own backoff owns the wait, so an in-process retry
      * is not free: on 429 it spends the same per-minute budget that just refused us, and any
      * sleep blocks the worker rather than releasing the job. Honouring Retry-After here would
      * block it for longer still. So HTTP statuses are never retried — the caller's queue
-     * decides — and only a genuine connection failure is, if the operator raises
-     * download_retry_attempts above the default of 1 (no retries at all).
+     * decides — and only a connection failure before the request left is, if the operator raises
+     * download_retry_attempts above the default of 1 (no retries at all). A partly consumed stream cannot
+     * be replayed, so a timeout or a failure mid-body is never retried (STANDARD section 6).
      *
      * The interactive path keeps its 3 quick retries: there a user is waiting and there is
      * no queue to hand the wait to.
      */
     public static function download(int $attempts = 1, int $delayMs = 1000): self
     {
-        return new self($attempts, $delayMs, static fn (Request $request, ?Response $response, ?TransportException $error): bool => $error !== null);
+        return new self($attempts, $delayMs, static fn (Request $request, ?Response $response, ?TransportException $error): bool => $error !== null && ! $error->requestMayHaveBeenSent());
     }
 
     /**
