@@ -44,7 +44,11 @@
     "scripts": {
         "test": "phpunit",
         "phpstan": "phpstan analyse",
-        "sync-spec": "@php scripts/sync-spec.php",
+        "sync-standard": "@php scripts/sync-standard.php",
+        "sync-spec": [
+            "@php scripts/sync-spec.php",
+            "@php scripts/sync-standard.php"
+        ],
         "check-release": "@php scripts/check-release.php"
     },
     "minimum-stability": "stable",
