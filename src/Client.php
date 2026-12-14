@@ -39,7 +39,7 @@ class Client
      * This package's version, reported in X-ProofAge-Sdk and User-Agent. Equal to the newest
      * released heading in CHANGELOG.md (tests/VersionTest.php); bumped in the release commit.
      */
-    public const VERSION = '0.18.0';
+    public const VERSION = '0.19.0';
 
     /** The ProofAge SDK standard this package implements (README.md, AGENTS.md and the vendored manifest say the same). */
     public const STANDARD_VERSION = '1';
