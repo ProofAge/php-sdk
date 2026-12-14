@@ -6,6 +6,9 @@ verification. Runtime dependencies are `php ^8.1`, `ext-curl`, `ext-json` and th
 `psr/http-message` interfaces — nothing else, so it installs cleanly next to whatever your
 project already uses.
 
+Implements ProofAge SDK standard v1 ([the standard](https://github.com/ProofAge/sdk-standard/tree/v1)): the same
+error kinds, retry rules, webhook helpers and conformance fixtures as the other ProofAge server SDKs.
+
 On Laravel, use [`proofage/laravel-client`](https://github.com/ProofAge/laravel-client) instead:
 it wraps this SDK with a service provider, a facade, the webhook middleware and the
 `proofage:verify-setup` command.
@@ -48,6 +51,7 @@ says which SDK sent it: `X-ProofAge-Sdk: php/0.3.0` and `User-Agent: ProofAge-PH
 | `timeout` | `30` | Seconds per attempt; a positive integer (sub-second timeouts are not supported) |
 | `retry_attempts` | `3` | Attempts for interactive requests; see [Retries](#retries) |
 | `retry_delay` | `1000` | Milliseconds between attempts, constant; an integer, 0 allowed |
+| `retry_after_cap` | `60` | Seconds: the longest `Retry-After` the SDK waits out on a 429; a longer one throws `RateLimitException` at once. `0` never waits |
 | `download_retry_attempts` | `1` | Attempts for media downloads; only a transport failure is retried, never an HTTP status |
 | `ca_bundle` | PHP's and the system's | Path of a CA bundle file (or a directory of certificates) for the bundled cURL transport; see [Transports](#transports) |
 | `sdk_tokens` | `[]` | For a package wrapping this SDK: `name/version` tokens prepended to `X-ProofAge-Sdk` |
@@ -55,8 +59,8 @@ says which SDK sent it: `X-ProofAge-Sdk: php/0.3.0` and `User-Agent: ProofAge-PH
 
 ### Serverless and other short-lived hosts
 
-With the defaults one call can take about 92 seconds in the worst case (3 attempts of 30 seconds, plus the
-delays between them). AWS API Gateway cuts an HTTP request at 29 seconds, Lambda behind it is billed for every
+With the defaults one call can take about 210 seconds in the worst case (3 attempts of 30 seconds, plus two
+`Retry-After` waits of up to 60 seconds). AWS API Gateway cuts an HTTP request at 29 seconds, Lambda behind it is billed for every
 second, and the same goes for Bref, Laravel Vapor and similar hosts. Keep the whole call inside the platform's
 limit:
 
@@ -65,6 +69,7 @@ $client = new Client([
     // ...keys...
     'timeout' => 8,        // seconds per attempt; a verification call answers in well under a second
     'retry_attempts' => 2, // worst case about 8 + 1 + 8 = 17 seconds
+    'retry_after_cap' => 2, // a 429 that asks for longer throws RateLimitException at once
 ]);
 ```
 
@@ -74,25 +79,32 @@ reused across invocations, which is what you want.
 
 ### Retries
 
-A `GET` gets another attempt after a transport failure, a 429, or any non-2xx status that is not a
-4xx (a 3xx or a 5xx).
+A `GET` (or `HEAD`) gets another attempt after a transport failure, a 408, a 429, or any non-2xx status that is
+not a 4xx (a 3xx or a 5xx).
 
-A `DELETE` (`webhookSubscriptions()->delete()`) is retried the same way; if the first attempt went
-through, the retry answers 404. `erasePersonalData()` is the exception: its `DELETE` is retried as a
-`POST` is, below.
+A `DELETE` is retried as a `POST` is: `webhookSubscriptions()->delete()` is not retried after a 5xx or a timeout
+(call it again if unsure: a subscription that is gone answers 404). `erasePersonalData()` follows the same rules and
+nothing more.
 
 A `POST` — `acceptConsent()`, `uploadMedia()`, `submit()`, `blockFace()`,
-`setTestOutcome()` — and the `DELETE` of `erasePersonalData()` are retried
+`setTestOutcome()` — and every `DELETE` are retried
 only when repeating it cannot make the server act twice: when the connection failed before the
-request was sent (DNS, connection refused, TLS handshake), or on a 429 that carries `Retry-After`.
-A 5xx or a timeout on a `POST` is thrown at once, because the server may already have created the
+request was sent (DNS, connection refused, TLS handshake), or on a 429.
+A 5xx, a 408 or a timeout on a `POST` is thrown at once, because the server may already have created the
 verification, stored the upload or submitted it. Catch the exception and decide: `get()` tells you
 whether a submit went through.
+
+A 429 is retried on every method. With a readable `Retry-After` (whole seconds) the SDK waits exactly that long;
+without one, or with one that is not whole seconds, it backs off by `retry_delay`. A `Retry-After` above
+`retry_after_cap` (60 seconds by default) is not waited out: `RateLimitException` is thrown at once and its
+`retryAfter` holds the wait. **Code that serves a request can hold a PHP-FPM process for up to a minute on a 429:**
+lower the cap (`0` never waits) or catch `RateLimitException` and use `retryAfter`. `429 REAUTH_RATE_LIMITED` clears
+over 24 hours and is always thrown at once, with `retryAfter` null.
 
 A `POST` that carries an `Idempotency-Key` is the exception, and is retried like a `GET`: that is
 `verifications()->create()` and `webhookSubscriptions()->create()`. The SDK generates a UUID v4 key per call
 and reuses it on every attempt (with a fresh timestamp and signature), so a timeout or a 5xx can never create
-a second verification; a `409 IDEMPOTENCY_KEY_IN_PROGRESS` is retried after its `Retry-After`. Pass your own
+a second verification; a `409 IDEMPOTENCY_KEY_IN_PROGRESS` is retried after its `Retry-After` (up to the cap). Pass your own
 key to make your own retry safe too:
 
 ```php
@@ -116,7 +128,7 @@ clock is past the previous attempt's timestamp second, so a retry is never refus
 replaces the `retry_delay` pause when it is longer. Only the two creates the SDK sends an `Idempotency-Key`
 with are retried on a 5xx or a timeout: a header your own middleware adds elsewhere does not change that.
 
-The four numeric settings must be integers (integer-valued strings such as `getenv()` returns are
+The five numeric settings (`timeout`, `retry_attempts`, `retry_delay`, `retry_after_cap`, `download_retry_attempts`) must be integers (integer-valued strings such as `getenv()` returns are
 accepted); a float or anything else throws `ProofAgeException` at construction.
 
 ## Resources
@@ -166,6 +178,15 @@ do {
 
     $cursor = $page['next_cursor'];
 } while ($cursor !== null);
+```
+
+`verifications()->iterate($query)` does the paging for you: a generator over every verification, lazy, with the
+same query as `list()`:
+
+```php
+foreach ($client->verifications()->iterate(['status' => 'approved', 'limit' => 100]) as $verification) {
+    // ...
+}
 ```
 
 A status list is sent comma-separated and null entries are left out. The query is signed as the API
@@ -300,18 +321,27 @@ untouched), and the exception still carries the error body.
 ## Errors
 
 ```php
-use ProofAge\Sdk\Exceptions\AuthenticationException;   // 401
-use ProofAge\Sdk\Exceptions\ValidationException;       // 422, getErrors()
-use ProofAge\Sdk\Exceptions\TransportException;        // connection refused, DNS, TLS, timeout
-use ProofAge\Sdk\Exceptions\ProofAgeException;         // every other non-2xx, and the base class
-use ProofAge\Sdk\Exceptions\ExceptionInterface;        // marker: catch the whole family
+use ProofAge\Sdk\Exceptions\BadRequestException;        // 400
+use ProofAge\Sdk\Exceptions\AuthenticationException;    // 401
+use ProofAge\Sdk\Exceptions\PaymentRequiredException;   // 402
+use ProofAge\Sdk\Exceptions\PermissionException;        // 403
+use ProofAge\Sdk\Exceptions\NotFoundException;          // 404
+use ProofAge\Sdk\Exceptions\ConflictException;          // 409
+use ProofAge\Sdk\Exceptions\ValidationException;        // 422, getErrors()
+use ProofAge\Sdk\Exceptions\RateLimitException;         // 429, $retryAfter
+use ProofAge\Sdk\Exceptions\ServerException;            // 500 to 599
+use ProofAge\Sdk\Exceptions\TransportException;         // connection refused, DNS, TLS, timeout
+use ProofAge\Sdk\Exceptions\ProofAgeException;          // every other non-2xx, and the base class of all of them
+use ProofAge\Sdk\Exceptions\ExceptionInterface;         // marker: catch the whole family
 
 try {
     $client->verifications()->create($data);
 } catch (ValidationException $e) {
     $errors = $e->getErrors();
+} catch (RateLimitException $e) {
+    $wait = $e->retryAfter;   // seconds, or null when the API sent none
 } catch (TransportException $e) {
-    // no response: $e->getResponse() is null, $e->getCode() is the cURL errno
+    // no response: $e->getResponse() is null, $e->getPrevious() is the cause for PSR-18, $e->getCode() the cURL errno
 } catch (ProofAgeException $e) {
     $e->getCode();       // HTTP status
     $e->getErrorCode();  // e.g. MEDIA_NOT_FOUND, PAYMENT_METHOD_REQUIRED, FACE_NOT_FOUND; null when the body has none
@@ -325,7 +355,7 @@ quality checks with a flat `{"code", "message"}`, request validation with `{"mes
 and 403 with `{"message"}`; the exception reads all of them. A 422 from an upload quality check is
 a `ValidationException` whose `getErrors()` is empty and whose `getErrorCode()` says what failed.
 
-Missing verification IDs and missing files throw `\InvalidArgumentException`.
+Missing verification IDs, an id that cannot be one path segment (empty, `.`, `..`, or containing `/`, `?` or `#`) and missing files throw `\InvalidArgumentException`, before anything is sent.
 
 ### Dumping SDK objects
 
@@ -374,20 +404,25 @@ framework that re-serialised the JSON), but only for bodies up to 128 KiB.
 Read `event` before `status`. It is `status.updated` for a decision, and `data.updated` when someone
 on your team corrected document fields the reader got wrong: `status` is then the current one,
 unchanged, `document` has the corrected values and `changed_fields` the names of the fields that
-changed. A body without `event` (a retry of an older delivery) is `status.updated`. The SDK has no
-webhook model; `ProofAge\Sdk\Enums\WebhookEvent` names the two events:
+changed. A body without `event` (a retry of an older delivery) is `status.updated`. `parse()` verifies and reads the delivery in one call; `WebhookDelivery` carries `event`, `status`, `reason`, the
+`deliveryId` and typed accessors that return null for a value this SDK version does not know. **A body without
+`event` now reads as `status.updated`** (`event` was absent before):
 
 ```php
-use ProofAge\Sdk\Enums\WebhookEvent;
+$delivery = $verifier->parse(getallheaders(), file_get_contents('php://input'));   // throws WebhookVerificationException
 
-$body = json_decode($rawBody, true);
-
-if (WebhookEvent::tryFrom($body['event'] ?? 'status.updated') === WebhookEvent::DATA_UPDATED) {
-    // refresh the stored document fields; this is not a new decision
+if (! $delivery->isDecision()) {
+    // data.updated: refresh the stored document fields; this is not a new decision
     http_response_code(200);
     exit;
 }
+
+$delivery->statusCase();   // VerificationStatus, or null for a status this SDK version does not know
+$delivery->reasonCase();   // VerificationReason, or null
+$delivery->deliveryId;     // de-duplicate ProofAge's automatic retries on it
 ```
+
+A correctly signed body that is not a ProofAge webhook throws `INVALID_PAYLOAD` (400).
 
 ## Middleware
 
@@ -582,15 +617,26 @@ have arrived (a `POST` is not). `sent()` returns the requests as the transport
 received them — signed, one per attempt — so you can assert `X-HMAC-Signature` and
 `$request->body->bytes` directly. An unmatched URL throws `\LogicException`.
 
+`ProofAge\Sdk\Testing\SignedWebhook` builds a signed webhook request for your handler tests, signed over the exact
+bytes of its body:
+
+```php
+use ProofAge\Sdk\Testing\SignedWebhook;
+
+$signed = SignedWebhook::make(['verification_id' => 'ver_1', 'status' => 'approved'], $apiKey, $secretKey);
+// $signed->body and $signed->headers (X-HMAC-Signature, X-Timestamp, X-Auth-Client, X-ProofAge-Webhook-Delivery-Id)
+```
+
 The wait between retry attempts is `usleep()` unless you pass a fourth constructor argument,
-`callable(int $microseconds): void`; a test that exercises retries passes a recorder or
+`callable(int $microseconds): void` (a fifth, `callable(): int`, replaces the clock for a fake one); a test that exercises retries passes a recorder or
 `static fn () => null` so it does not sleep for real (the Laravel package passes `Sleep::usleep(...)`
 so `Sleep::fake()` covers it).
 
 ## Contract
 
 `resources/openapi.json` is the bundled API spec and `resources/hmac-vectors.json` the golden
-signature vectors this SDK executes in its test suite. The fixture ships in the dist so the ProofAge
+signature vectors this SDK executes in its test suite; the rest of the standard's conformance fixtures are vendored in
+`tests/sdk-standard/`. The reason and status enums are generated from the spec's `x-proofage`. The fixture ships in the dist so the ProofAge
 server's tests can execute the same file; until they do, the two implementations agree by
 inspection. See [`AGENTS.md`](AGENTS.md).
 

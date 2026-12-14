@@ -41,6 +41,9 @@ class Client
      */
     public const VERSION = '0.18.0';
 
+    /** The ProofAge SDK standard this package implements (README.md, AGENTS.md and the vendored manifest say the same). */
+    public const STANDARD_VERSION = '1';
+
     /** The API origin used when the config has no `base_url`. */
     public const DEFAULT_BASE_URL = 'https://api.proofage.net';
 

@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased
+
+Implements ProofAge SDK standard v1.
+
+### Changed
+
+- A 429 with `Retry-After` is waited out, exactly, up to the new `retry_after_cap` setting (60 seconds by default; it was
+  a constant 1 second). Code that serves a request can hold a PHP-FPM process for up to a minute: lower the cap
+  (`0` never waits) or catch `RateLimitException` and use `retryAfter`. A 429 without a readable `Retry-After` is
+  now retried with the backoff on every method (a `POST` was not). `429 REAUTH_RATE_LIMITED` is thrown at once with
+  `retryAfter` null.
+- `DELETE webhook-subscriptions/{id}` is no longer retried after a 5xx or a timeout: only `GET` and `HEAD` are
+  idempotent by method.
+- A `GET` is retried after a 408.
+- An id containing `/`, `?` or `#`, or an empty one, `.` or `..`, throws `\InvalidArgumentException` before anything is
+  sent.
+- A webhook payload without `event` reads as `status.updated` (`WebhookDelivery::$event`).
+
+### Added
+
+- Seven exception classes: `BadRequestException` (400), `PaymentRequiredException` (402), `PermissionException` (403),
+  `NotFoundException` (404), `ConflictException` (409), `RateLimitException` (429, with `$retryAfter`) and
+  `ServerException` (5xx). `get_class()` and error-tracker titles change for those statuses; every `catch` on
+  `ProofAgeException` still matches.
+- `VerificationReason` (with `outcome()` and `scope()`) and the status helpers `isFinal()`, `isApproved()`,
+  `needsResubmission()`, `filterable()` and `subscribable()`, generated from `x-proofage` of the bundled spec.
+- `WebhookVerifier::parse()` and `WebhookDelivery` (event, status, reason, delivery id, typed accessors);
+  `SignedWebhook` to test a handler.
+- `verifications()->iterate()`.
+- The `retry_after_cap` setting; the `$clock` fifth argument of `Client` and the `$clock` argument of the webhook
+  verifiers; `Client::STANDARD_VERSION`.
+- `composer run check-drift` and a weekly drift job; `composer run generate`.
+
+### Deprecated
+
+- `WebhookReason`: use `VerificationReason::tryFrom($reason)?->scope() === 'aml'`.
+
 ## 0.18.0 - 2026-12-11
 
 ### Added
