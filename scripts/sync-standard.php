@@ -12,6 +12,7 @@ declare(strict_types=1);
  *
  * Nothing is written until the manifest is accepted and every listed file has been read and has
  * the sha256 the manifest states. One bad file exits 1, names the path and leaves the tree alone.
+ * With --verify that is all it does (scripts/sync-all.php runs it first).
  */
 
 const STANDARD_TAG = 'v1';
@@ -92,6 +93,11 @@ foreach ($files as $path => $sha256) {
 
 if (! isset($contents['fixtures/hmac-vectors.json'])) {
     fail('The manifest does not list fixtures/hmac-vectors.json');
+}
+
+if (in_array('--verify', $argv, true)) {
+    fwrite(STDOUT, 'Verified standard v'.$manifest['standard'].' ('.count($files)." files)\n");
+    exit(0);
 }
 
 // Everything is verified: write.
