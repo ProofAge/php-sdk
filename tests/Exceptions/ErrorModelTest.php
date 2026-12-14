@@ -6,13 +6,21 @@ namespace ProofAge\Sdk\Tests\Exceptions;
 
 use PHPUnit\Framework\TestCase;
 use ProofAge\Sdk\Exceptions\AuthenticationException;
+use ProofAge\Sdk\Exceptions\BadRequestException;
+use ProofAge\Sdk\Exceptions\ConflictException;
 use ProofAge\Sdk\Exceptions\DefaultExceptionFactory;
 use ProofAge\Sdk\Exceptions\ExceptionFactory;
 use ProofAge\Sdk\Exceptions\ExceptionInterface;
+use ProofAge\Sdk\Exceptions\NotFoundException;
+use ProofAge\Sdk\Exceptions\PaymentRequiredException;
+use ProofAge\Sdk\Exceptions\PermissionException;
 use ProofAge\Sdk\Exceptions\ProofAgeException;
+use ProofAge\Sdk\Exceptions\RateLimitException;
+use ProofAge\Sdk\Exceptions\ServerException;
 use ProofAge\Sdk\Exceptions\ValidationException;
 use ProofAge\Sdk\Exceptions\WebhookVerificationException;
 use ProofAge\Sdk\Http\Response;
+use ProofAge\Sdk\Http\RetryPolicy;
 use ProofAge\Sdk\Testing\FakeHttpClient;
 
 class ErrorModelTest extends TestCase
@@ -61,7 +69,7 @@ class ErrorModelTest extends TestCase
         $this->assertSame(418, $teapot->getCode());
     }
 
-    public function test_the_default_factory_maps_401_422_and_everything_else(): void
+    public function test_the_default_factory_maps_401_and_422(): void
     {
         $factory = new DefaultExceptionFactory;
         $this->assertInstanceOf(ExceptionFactory::class, $factory);
@@ -73,13 +81,51 @@ class ErrorModelTest extends TestCase
         $invalid = $factory->fromResponse(FakeHttpClient::json(['errors' => ['x' => ['y']]], 422));
         $this->assertInstanceOf(ValidationException::class, $invalid);
         $this->assertSame(['x' => ['y']], $invalid->getErrors());
+    }
 
-        foreach ([400, 402, 404, 429, 500, 503] as $status) {
-            $other = $factory->fromResponse(FakeHttpClient::json(['error' => ['code' => 'C', 'message' => 'm']], $status));
-            $this->assertSame(ProofAgeException::class, $other::class);
-            $this->assertSame($status, $other->getCode());
-            $this->assertSame('C', $other->getErrorCode());
+    public function test_the_default_factory_maps_each_status_to_its_kind(): void
+    {
+        $factory = new DefaultExceptionFactory;
+        $expected = [
+            400 => BadRequestException::class,
+            401 => AuthenticationException::class,
+            402 => PaymentRequiredException::class,
+            403 => PermissionException::class,
+            404 => NotFoundException::class,
+            409 => ConflictException::class,
+            422 => ValidationException::class,
+            429 => RateLimitException::class,
+            500 => ServerException::class,
+            503 => ServerException::class,
+            599 => ServerException::class,
+            408 => ProofAgeException::class,
+            418 => ProofAgeException::class,
+            600 => ProofAgeException::class,
+        ];
+
+        foreach ($expected as $status => $class) {
+            $error = $factory->fromResponse(FakeHttpClient::json(['error' => ['code' => 'C', 'message' => 'm']], $status));
+
+            $this->assertSame($class, $error::class, (string) $status);
+            $this->assertInstanceOf(ProofAgeException::class, $error);
+            $this->assertSame($status, $error->getCode());
+            $this->assertSame('C', $error->getErrorCode());
         }
+    }
+
+    public function test_retry_after_is_whole_seconds_or_null(): void
+    {
+        foreach (['17' => 17, '0' => 0, ' 5 ' => 5, '' => null, '1.5' => null, '-1' => null, 'Wed, 21 Oct 2026 07:28:00 GMT' => null, '99999999999999999999' => null, '1234567890' => null] as $header => $seconds) {
+            $response = FakeHttpClient::json(['error' => ['code' => 'RATE_LIMIT']], 429, ['Retry-After' => (string) $header]);
+
+            $this->assertSame($seconds, RetryPolicy::retryAfterSeconds($response), "Retry-After: {$header}");
+            $this->assertSame($seconds, RateLimitException::fromResponse($response)->retryAfter);
+        }
+
+        $this->assertNull(RetryPolicy::retryAfterSeconds(FakeHttpClient::json([], 429)));
+        $this->assertNull(RetryPolicy::retryAfterSeconds(null));
+        $this->assertNull(RateLimitException::fromResponse(FakeHttpClient::json([], 429))->retryAfter);
+        $this->assertSame(999999999, RetryPolicy::retryAfterSeconds(FakeHttpClient::json([], 429, ['retry-after' => '999999999'])));
     }
 
     public function test_a_custom_factory_can_substitute_its_own_classes(): void

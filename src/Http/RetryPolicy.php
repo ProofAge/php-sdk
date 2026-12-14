@@ -124,6 +124,21 @@ final class RetryPolicy
         return new self($attempts, $delayMs, static fn (Request $request, ?Response $response, ?TransportException $error): bool => $error !== null);
     }
 
+    /**
+     * The Retry-After header as whole seconds: 1 to 9 digits, else null (an HTTP date, a fraction, a
+     * negative number or a value too large to be a wait all read as absent).
+     */
+    public static function retryAfterSeconds(?Response $response): ?int
+    {
+        $header = $response?->header('Retry-After');
+
+        if ($header === null || preg_match('/^\d{1,9}\z/', trim($header)) !== 1) {
+            return null;
+        }
+
+        return (int) trim($header);
+    }
+
     public static function isIdempotent(string $method): bool
     {
         return in_array(strtoupper($method), self::IDEMPOTENT_METHODS, true);

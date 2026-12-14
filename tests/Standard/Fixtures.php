@@ -4,6 +4,20 @@ declare(strict_types=1);
 
 namespace ProofAge\Sdk\Tests\Standard;
 
+use PHPUnit\Framework\Assert;
+use ProofAge\Sdk\Exceptions\AuthenticationException;
+use ProofAge\Sdk\Exceptions\BadRequestException;
+use ProofAge\Sdk\Exceptions\ConflictException;
+use ProofAge\Sdk\Exceptions\NotFoundException;
+use ProofAge\Sdk\Exceptions\PaymentRequiredException;
+use ProofAge\Sdk\Exceptions\PermissionException;
+use ProofAge\Sdk\Exceptions\ProofAgeException;
+use ProofAge\Sdk\Exceptions\RateLimitException;
+use ProofAge\Sdk\Exceptions\ServerException;
+use ProofAge\Sdk\Exceptions\TransportException;
+use ProofAge\Sdk\Exceptions\ValidationException;
+use ProofAge\Sdk\Exceptions\WebhookVerificationException;
+
 /**
  * Loads the vendored ProofAge SDK standard (tests/sdk-standard) and dispatches its cases.
  *
@@ -23,7 +37,10 @@ final class Fixtures
      *
      * @var array<string, class-string>
      */
-    public const RUNNERS = [];
+    public const RUNNERS = [
+        'error.response' => ErrorsTest::class,
+        'error.transport' => ErrorsTest::class,
+    ];
 
     /** @return array<string, mixed> */
     public static function load(string $file): array
@@ -90,5 +107,38 @@ final class Fixtures
         }
 
         return $cases;
+    }
+
+    /** The class of a fixture `error_kind`. */
+    public static function errorClass(string $errorKind): string
+    {
+        return match ($errorKind) {
+            'bad_request' => BadRequestException::class,
+            'authentication' => AuthenticationException::class,
+            'payment_required' => PaymentRequiredException::class,
+            'permission' => PermissionException::class,
+            'not_found' => NotFoundException::class,
+            'conflict' => ConflictException::class,
+            'validation' => ValidationException::class,
+            'rate_limit' => RateLimitException::class,
+            'server' => ServerException::class,
+            'network' => TransportException::class,
+            'webhook_verification' => WebhookVerificationException::class,
+            'base' => ProofAgeException::class,
+            default => throw new \UnexpectedValueException("Unknown error_kind {$errorKind}"),
+        };
+    }
+
+    /** The error is of the kind, descends from the base, and for `base` is the base class itself. */
+    public static function assertErrorKind(\Throwable $error, string $errorKind): void
+    {
+        $class = self::errorClass($errorKind);
+
+        Assert::assertInstanceOf($class, $error);
+        Assert::assertInstanceOf(ProofAgeException::class, $error);
+
+        if ($errorKind === 'base') {
+            Assert::assertSame(ProofAgeException::class, $error::class);
+        }
     }
 }

@@ -12,6 +12,7 @@ use ProofAge\Sdk\Events\RequestEvent;
 use ProofAge\Sdk\Events\ResponseEvent;
 use ProofAge\Sdk\Exceptions\AuthenticationException;
 use ProofAge\Sdk\Exceptions\ExceptionFactory;
+use ProofAge\Sdk\Exceptions\NotFoundException;
 use ProofAge\Sdk\Exceptions\ProofAgeException;
 use ProofAge\Sdk\Exceptions\TransportException;
 use ProofAge\Sdk\Exceptions\ValidationException;
@@ -433,7 +434,7 @@ class ClientTest extends TestCase
         }
     }
 
-    public function test_other_statuses_throw_the_base_exception_with_the_status_as_code(): void
+    public function test_a_404_throws_the_not_found_exception_with_the_status_as_code(): void
     {
         $client = $this->client(['api.test.com/*' => FakeHttpClient::json(['error' => ['code' => 'MEDIA_NOT_FOUND', 'message' => 'Media not found']], 404)]);
 
@@ -441,7 +442,7 @@ class ClientTest extends TestCase
             $client->makeRequest('GET', 'verifications/ver_1/media/med_1');
             $this->fail('Expected a ProofAgeException.');
         } catch (ProofAgeException $e) {
-            $this->assertSame(ProofAgeException::class, $e::class);
+            $this->assertSame(NotFoundException::class, $e::class);
             $this->assertSame(404, $e->getCode());
             $this->assertSame('MEDIA_NOT_FOUND', $e->getErrorCode());
             $this->assertSame('Media not found', $e->getMessage());
