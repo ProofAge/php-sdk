@@ -42,10 +42,10 @@ jobs:
         key: ${{ runner.os }}-php${{ matrix.php-version }}-${{ hashFiles('**/composer.json') }}
         restore-keys: ${{ runner.os }}-php${{ matrix.php-version }}-
 
-    # laravel/pint ^1.30 needs PHP >= 8.2; it only has to run once, on the
-    # newest PHP, so the 8.1 cell drops it rather than lowering the pin.
-    - name: Drop Pint on PHP 8.1
-      if: matrix.php-version == '8.1'
+    # laravel/pint ^1.30 needs PHP >= 8.2 (1.32 needs 8.3); it only has to run
+    # once, on the newest PHP, so the older cells drop it rather than lowering the pin.
+    - name: Drop Pint below PHP 8.3
+      if: matrix.php-version == '8.1' || matrix.php-version == '8.2'
       run: composer remove laravel/pint --dev --no-update --no-interaction
 
     # No composer.lock is committed: each PHP version resolves its own PHPUnit.

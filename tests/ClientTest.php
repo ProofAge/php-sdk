@@ -823,7 +823,9 @@ class ClientTest extends TestCase
     {
         foreach (['Reading the response body failed: connection reset', 'Operation timed out'] as $message) {
             $fake = new FakeHttpClient(['*' => [
-                static fn (): never => throw new TransportException($message, 18),
+                static function () use ($message): never {
+                    throw new TransportException($message, 18);
+                },
                 FakeHttpClient::raw('bytes', 200),
             ]]);
             $client = new Client(['api_key' => 'k', 'secret_key' => 's', 'download_retry_attempts' => 3, 'retry_delay' => 0], $fake);
