@@ -201,7 +201,7 @@ final class CurlHttpClient implements HttpClient
 
         if ($body instanceof MultipartBody) {
             $encoder = new MultipartEncoder;
-            $headers = array_filter($headers, static fn (string $name): bool => strcasecmp($name, 'Content-Type') !== 0, ARRAY_FILTER_USE_KEY);
+            $headers = array_filter($headers, static fn (int|string $name): bool => strcasecmp((string) $name, 'Content-Type') !== 0, ARRAY_FILTER_USE_KEY);
             $headers['Content-Type'] = $encoder->contentType();
 
             return [$headers, $encoder->encode($body)];

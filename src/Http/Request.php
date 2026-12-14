@@ -124,7 +124,7 @@ final class Request
     public function header(string $name): ?string
     {
         foreach ($this->headers as $key => $value) {
-            if (strcasecmp($key, $name) === 0) {
+            if (strcasecmp((string) $key, $name) === 0) {
                 return $value;
             }
         }
@@ -135,7 +135,7 @@ final class Request
     /** @return array<string, string> */
     private function headersWithout(string $name): array
     {
-        return array_filter($this->headers, static fn (string $key): bool => strcasecmp($key, $name) !== 0, ARRAY_FILTER_USE_KEY);
+        return array_filter($this->headers, static fn (int|string $key): bool => strcasecmp((string) $key, $name) !== 0, ARRAY_FILTER_USE_KEY);
     }
 
     private static function assertHeader(string $name, string $value): void

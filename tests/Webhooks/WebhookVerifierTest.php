@@ -7,6 +7,7 @@ namespace ProofAge\Sdk\Tests\Webhooks;
 use PHPUnit\Framework\TestCase;
 use ProofAge\Sdk\Exceptions\ProofAgeException;
 use ProofAge\Sdk\Exceptions\WebhookVerificationException;
+use ProofAge\Sdk\Webhooks\WebhookDelivery;
 use ProofAge\Sdk\Webhooks\WebhookVerifier;
 
 /**
@@ -249,5 +250,21 @@ class WebhookVerifierTest extends TestCase
             ['MISSING_TIMESTAMP', 'X-Timestamp header is required'],
             $this->failure(fn () => $this->verifier()->verifyHeaders(['X-HMAC-Signature' => 'sig', 'X-Auth-Client' => self::API_KEY], $body)),
         );
+    }
+
+    public function test_a_header_named_with_a_digit_is_ignored_not_a_type_error(): void
+    {
+        $timestamp = time();
+        $body = '{"verification_id":"v","status":"approved"}';
+        // PHP turns the key "1" into an int.
+        $headers = [1 => 'x', 'X-HMAC-Signature' => $this->sign($body, $timestamp), 'X-Timestamp' => (string) $timestamp, 'X-Auth-Client' => self::API_KEY];
+
+        $this->verifier()->verifyHeaders($headers, $body);
+        $this->assertSame('v', $this->verifier()->parse($headers, $body)->verificationId);
+
+        unset($headers['X-HMAC-Signature']);
+
+        $this->assertSame('MISSING_SIGNATURE', $this->failure(fn () => $this->verifier()->verifyHeaders($headers, $body))[0]);
+        $this->assertNull(WebhookDelivery::fromVerified([1 => 'x'], $body)->deliveryId);
     }
 }

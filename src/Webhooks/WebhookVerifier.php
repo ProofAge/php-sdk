@@ -134,7 +134,7 @@ final class WebhookVerifier
     private static function header(array $headers, string $name): ?string
     {
         foreach ($headers as $key => $value) {
-            if (strcasecmp($key, $name) !== 0) {
+            if (strcasecmp((string) $key, $name) !== 0) {
                 continue;
             }
 

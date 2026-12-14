@@ -62,7 +62,7 @@ final class Response
     public function header(string $name): ?string
     {
         foreach ($this->headers as $key => $values) {
-            if (strcasecmp($key, $name) === 0) {
+            if (strcasecmp((string) $key, $name) === 0) {
                 return $values[0] ?? null;
             }
         }

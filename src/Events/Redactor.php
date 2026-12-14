@@ -35,9 +35,9 @@ final class Redactor
     public static function headers(array $headers): array
     {
         foreach ($headers as $name => $value) {
-            if (strcasecmp($name, 'X-API-Key') === 0) {
+            if (strcasecmp((string) $name, 'X-API-Key') === 0) {
                 $headers[$name] = self::apiKey($value);
-            } elseif (strcasecmp($name, 'X-HMAC-Signature') === 0) {
+            } elseif (strcasecmp((string) $name, 'X-HMAC-Signature') === 0) {
                 $headers[$name] = substr($value, 0, 8).'...';
             }
         }
