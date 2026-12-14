@@ -45,9 +45,11 @@
         "test": "phpunit",
         "phpstan": "phpstan analyse",
         "sync-standard": "@php scripts/sync-standard.php",
+        "generate": "@php scripts/generate-facts.php",
         "sync-spec": [
             "@php scripts/sync-spec.php",
-            "@php scripts/sync-standard.php"
+            "@php scripts/sync-standard.php",
+            "@php scripts/generate-facts.php"
         ],
         "check-release": "@php scripts/check-release.php"
     },

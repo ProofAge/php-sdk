@@ -32,4 +32,20 @@ class VerificationStatusTest extends TestCase
         $this->assertCount(10, VerificationStatus::cases());
         $this->assertNull(VerificationStatus::tryFrom('pending'));
     }
+
+    public function test_the_helpers(): void
+    {
+        $this->assertTrue(VerificationStatus::APPROVED->isFinal());
+        $this->assertTrue(VerificationStatus::APPROVED->isApproved());
+        $this->assertFalse(VerificationStatus::DECLINED->isApproved());
+
+        $this->assertTrue(VerificationStatus::RESUBMISSION_REQUESTED->needsResubmission());
+        $this->assertFalse(VerificationStatus::RESUBMISSION_REQUESTED->isFinal());
+        $this->assertFalse(VerificationStatus::APPROVED->needsResubmission());
+
+        $this->assertNotContains(VerificationStatus::DOCUMENTS_REQUIRED, VerificationStatus::filterable());
+        $this->assertNotContains(VerificationStatus::DOCUMENTS_REQUIRED, VerificationStatus::subscribable());
+        $this->assertContains(VerificationStatus::APPROVED, VerificationStatus::filterable());
+        $this->assertContains(VerificationStatus::REVIEW, VerificationStatus::subscribable());
+    }
 }
