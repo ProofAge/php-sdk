@@ -17,6 +17,7 @@ use ProofAge\Sdk\Exceptions\ServerException;
 use ProofAge\Sdk\Exceptions\TransportException;
 use ProofAge\Sdk\Exceptions\ValidationException;
 use ProofAge\Sdk\Exceptions\WebhookVerificationException;
+use ProofAge\Sdk\Tests\Signing\HmacVectorsTest;
 
 /**
  * Loads the vendored ProofAge SDK standard (tests/sdk-standard) and dispatches its cases.
@@ -42,6 +43,12 @@ final class Fixtures
         'error.transport' => ErrorsTest::class,
         'retry.sequence' => RetryTest::class,
         'path.segment' => PathEncodingTest::class,
+        'webhook.verify' => WebhookVectorsTest::class,
+        'webhook.sign' => WebhookVectorsTest::class,
+        'hmac.request' => HmacVectorsTest::class,
+        'hmac.multipart' => HmacVectorsTest::class,
+        'hmac.timestamped' => HmacVectorsTest::class,
+        'hmac.webhook' => HmacVectorsTest::class,
     ];
 
     /** @return array<string, mixed> */

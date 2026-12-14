@@ -8,11 +8,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ProofAge\Sdk\Http\Body\FilePart;
 use ProofAge\Sdk\Signing\Signer;
+use ProofAge\Sdk\Tests\Standard\Fixtures;
 use ProofAge\Sdk\Webhooks\WebhookSignatureVerifier;
 
 /**
- * Executes resources/hmac-vectors.json, the golden fixture both this SDK and the
- * ProofAge server run. A vector's `canonical` is asserted before its `expected`
+ * Executes fixtures/hmac-vectors.json of the vendored standard (also shipped as resources/hmac-vectors.json),
+ * the golden fixture both this SDK and the ProofAge server run. A vector's `canonical` is asserted before its `expected`
  * so a failure says which half drifted: the canonical string or the HMAC.
  */
 class HmacVectorsTest extends TestCase
@@ -20,51 +21,42 @@ class HmacVectorsTest extends TestCase
     /** @return array<string, mixed> */
     private static function fixture(): array
     {
-        return json_decode(
-            (string) file_get_contents(dirname(__DIR__, 2).'/resources/hmac-vectors.json'),
-            true,
-            512,
-            JSON_THROW_ON_ERROR,
-        );
+        return Fixtures::load('hmac-vectors.json');
     }
 
     /** @return iterable<string, array{array<string, mixed>, string}> */
     public static function jsonVectors(): iterable
     {
-        $fixture = self::fixture();
-
-        foreach ($fixture['json'] as $vector) {
-            yield $vector['name'] => [$vector, $fixture['secret']];
-        }
+        return self::vectors('hmac.request');
     }
 
     /** @return iterable<string, array{array<string, mixed>, string}> */
     public static function multipartVectors(): iterable
     {
-        $fixture = self::fixture();
-
-        foreach ($fixture['multipart'] as $vector) {
-            yield $vector['name'] => [$vector, $fixture['secret']];
-        }
+        return self::vectors('hmac.multipart');
     }
 
     /** @return iterable<string, array{array<string, mixed>, string}> */
     public static function timestampedVectors(): iterable
     {
-        $fixture = self::fixture();
-
-        foreach ($fixture['timestamped'] as $vector) {
-            yield $vector['name'].' ('.$vector['form'].')' => [$vector, $fixture['secret']];
-        }
+        return self::vectors('hmac.timestamped');
     }
 
     /** @return iterable<string, array{array<string, mixed>, string}> */
     public static function webhookVectors(): iterable
     {
-        $fixture = self::fixture();
+        return self::vectors('hmac.webhook');
+    }
 
-        foreach ($fixture['webhook'] as $vector) {
-            yield $vector['name'] => [$vector, $fixture['secret']];
+    /**
+     * The vectors of one kind, through the dispatch table: a vector of a kind this runner does not know fails.
+     *
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    private static function vectors(string $kind): iterable
+    {
+        foreach (Fixtures::cases('hmac-vectors.json', $kind) as [$vector, $file]) {
+            yield $vector['name'].($kind === 'hmac.timestamped' ? ' ('.$vector['form'].')' : '') => [$vector, $file['secret']];
         }
     }
 

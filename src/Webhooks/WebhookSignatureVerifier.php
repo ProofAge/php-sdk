@@ -12,10 +12,19 @@ class WebhookSignatureVerifier
      */
     public const CANONICAL_FALLBACK_MAX_BYTES = 128 * 1024;
 
+    /** @var \Closure(): int|null */
+    private ?\Closure $clock = null;
+
+    /**
+     * @param  callable(): int|null  $clock  Unix seconds; defaults to time()
+     */
     public function __construct(
         #[\SensitiveParameter] protected string $secretKey,
         protected int $tolerance = 300,
-    ) {}
+        ?callable $clock = null,
+    ) {
+        $this->clock = $clock === null ? null : \Closure::fromCallable($clock);
+    }
 
     /**
      * print_r() and var_dump() never see the secret. var_export() and reflection bypass this.
@@ -53,7 +62,7 @@ class WebhookSignatureVerifier
      */
     public function isTimestampValid(int $timestamp): bool
     {
-        return abs(time() - $timestamp) <= $this->tolerance;
+        return abs(($this->clock === null ? time() : ($this->clock)()) - $timestamp) <= $this->tolerance;
     }
 
     public function generateSignature(#[\SensitiveParameter] string $payload, int $timestamp): string
