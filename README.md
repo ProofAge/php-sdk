@@ -51,7 +51,7 @@ says which SDK sent it: `X-ProofAge-Sdk: php/0.3.0` and `User-Agent: ProofAge-PH
 | `timeout` | `30` | Seconds per attempt; a positive integer (sub-second timeouts are not supported) |
 | `retry_attempts` | `3` | Attempts for interactive requests; see [Retries](#retries) |
 | `retry_delay` | `1000` | Milliseconds between attempts, constant; an integer, 0 allowed |
-| `retry_after_cap` | `60` | Seconds: the longest `Retry-After` the SDK waits out on a 429; a longer one throws `RateLimitException` at once. `0` never waits |
+| `retry_after_cap` | `60` | Seconds: the longest `Retry-After` the SDK waits out on a 429; a longer one throws `RateLimitException` at once. `0` stops every `Retry-After` wait (see [Retries](#retries)) |
 | `download_retry_attempts` | `1` | Attempts for media downloads; only a transport failure is retried, never an HTTP status |
 | `ca_bundle` | PHP's and the system's | Path of a CA bundle file (or a directory of certificates) for the bundled cURL transport; see [Transports](#transports) |
 | `sdk_tokens` | `[]` | For a package wrapping this SDK: `name/version` tokens prepended to `X-ProofAge-Sdk` |
@@ -59,8 +59,8 @@ says which SDK sent it: `X-ProofAge-Sdk: php/0.3.0` and `User-Agent: ProofAge-PH
 
 ### Serverless and other short-lived hosts
 
-With the defaults one call can take about 210 seconds in the worst case (3 attempts of 30 seconds, plus two
-`Retry-After` waits of up to 60 seconds). AWS API Gateway cuts an HTTP request at 29 seconds, Lambda behind it is billed for every
+With the defaults one call can take about 210 seconds in the worst case (3 attempts of 30 seconds = 90, plus
+(attempts - 1) = 2 `Retry-After` waits of up to the 60-second cap = 120). AWS API Gateway cuts an HTTP request at 29 seconds, Lambda behind it is billed for every
 second, and the same goes for Bref, Laravel Vapor and similar hosts. Keep the whole call inside the platform's
 limit:
 
@@ -97,8 +97,8 @@ whether a submit went through.
 A 429 is retried on every method. With a readable `Retry-After` (whole seconds) the SDK waits exactly that long;
 without one, or with one that is not whole seconds, it backs off by `retry_delay`. A `Retry-After` above
 `retry_after_cap` (60 seconds by default) is not waited out: `RateLimitException` is thrown at once and its
-`retryAfter` holds the wait. **Code that serves a request can hold a PHP-FPM process for up to a minute on a 429:**
-lower the cap (`0` never waits) or catch `RateLimitException` and use `retryAfter`. `429 REAUTH_RATE_LIMITED` clears
+`retryAfter` holds the wait. **Code that serves a request can hold a PHP-FPM process for up to two minutes on a 429** (two waits of up to 60 seconds with 3 attempts; in general (attempts - 1) × cap).
+A cap of `0` stops the `Retry-After` waits: a 429 that asks for any wait throws `RateLimitException` at once (a `Retry-After: 0` waits 0 seconds and retries). It does not stop the `retry_delay` backoff of a 429 that carries no readable `Retry-After`: that one is still retried. To fail fast on every 429, set `retry_attempts` to 1 (no retries at all) or catch `RateLimitException` and use `retryAfter`. `429 REAUTH_RATE_LIMITED` clears
 over 24 hours and is always thrown at once, with `retryAfter` null.
 
 A `POST` that carries an `Idempotency-Key` is the exception, and is retried like a `GET`: that is
@@ -125,7 +125,7 @@ header. The SDK then takes the server's time from it for this and every later re
 again and resends once (outside `retry_attempts`); without a `Date` header, or if it fails again, the
 `ProofAgeException` is thrown. Before any re-attempt of a `POST` or `DELETE` the SDK also waits until the
 clock is past the previous attempt's timestamp second, so a retry is never refused as a replay; that wait
-replaces the `retry_delay` pause when it is longer. Only the two creates the SDK sends an `Idempotency-Key`
+replaces the wait of that retry (`retry_delay` or `Retry-After`) when it is longer. Only the two creates the SDK sends an `Idempotency-Key`
 with are retried on a 5xx or a timeout: a header your own middleware adds elsewhere does not change that.
 
 The five numeric settings (`timeout`, `retry_attempts`, `retry_delay`, `retry_after_cap`, `download_retry_attempts`) must be integers (integer-valued strings such as `getenv()` returns are

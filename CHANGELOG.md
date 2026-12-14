@@ -7,12 +7,17 @@ Implements ProofAge SDK standard v1.
 ### Changed
 
 - A 429 with `Retry-After` is waited out, exactly, up to the new `retry_after_cap` setting (60 seconds by default; it was
-  a constant 1 second). Code that serves a request can hold a PHP-FPM process for up to a minute: lower the cap
-  (`0` never waits) or catch `RateLimitException` and use `retryAfter`. A 429 without a readable `Retry-After` is
+  a constant 1 second). Code that serves a request can hold a PHP-FPM process for up to two minutes with the defaults
+  ((attempts - 1) × cap: two waits of up to 60 seconds): lower the cap or catch `RateLimitException` and use
+  `retryAfter`. A cap of `0` stops the `Retry-After` waits only; a 429 without a readable `Retry-After` is still retried
+  after `retry_delay`, so set `retry_attempts` to 1 to fail fast on every 429. A 429 without a readable `Retry-After` is
   now retried with the backoff on every method (a `POST` was not). `429 REAUTH_RATE_LIMITED` is thrown at once with
   `retryAfter` null.
 - `DELETE webhook-subscriptions/{id}` is no longer retried after a 5xx or a timeout: only `GET` and `HEAD` are
-  idempotent by method.
+  idempotent by method. The same goes for any `PUT`, `OPTIONS` or `TRACE` sent through `makeRequest()`, which used to be
+  retried like a `GET` and now follow the `POST` and `DELETE` rules.
+- A `409 IDEMPOTENCY_KEY_IN_PROGRESS` waits exactly its `Retry-After` up to the cap (it was up to 10 seconds, never
+  less than `retry_delay`; there is no floor now). Above the cap it throws `ConflictException` at once.
 - A `GET` is retried after a 408.
 - An id containing `/`, `?` or `#`, or an empty one, `.` or `..`, throws `\InvalidArgumentException` before anything is
   sent.

@@ -25,7 +25,7 @@ Runtime: needs ext-curl with `curl_exec()` enabled for the default transport (ot
 transport at a CA file or directory; a TLS/CA failure (cURL errors 51, 58, 59, 60, 77, 83) is a non-retryable
 `TransportException` with `requestMayHaveBeenSent() === false`. Register `pushMiddleware()` / `onRequest()` once where the
 client is built, with a name: the same name replaces the entry, so a long-lived worker does not stack copies. For
-serverless hosts set `timeout` 8, `retry_attempts` 2 and `retry_after_cap` 0 or a few seconds (the default worst case is about 210 seconds: 3 attempts of 30 seconds plus two Retry-After waits of up to 60).
+serverless hosts set `timeout` 8, `retry_attempts` 2 and `retry_after_cap` 0 or a few seconds (the default worst case is about 210 seconds: 3 attempts of 30 seconds = 90, plus (attempts - 1) = 2 Retry-After waits of up to the 60-second cap = 120).
 
 ## Auth / HMAC
 
@@ -174,8 +174,7 @@ A 429 is retried on every method, `GET` included. With a readable `Retry-After` 
 waits exactly that long (`retry_delay` is neither added nor a floor); without one, or with one that is not whole seconds
 (an HTTP date, `1.5`, `-1`), it backs off by `retry_delay`. **The cap:** a `Retry-After` at or below `retry_after_cap`
 (seconds, default 60, `0` allowed) is waited out; above it the call ends at once in `RateLimitException` whose
-`retryAfter` is the wait. In code that serves a request, or a job with a short timeout, lower the cap (`0` never
-waits) or catch `RateLimitException` and use `retryAfter`. `429 REAUTH_RATE_LIMITED` is raised at once on every method
+`retryAfter` is the wait. In code that serves a request, or a job with a short timeout, lower the cap or catch `RateLimitException` and use `retryAfter`. A cap of `0` stops the `Retry-After` waits only (a `Retry-After: 0` still waits 0 seconds); a 429 with no readable `Retry-After` is still retried after `retry_delay`. To fail fast on every 429 set `retry_attempts` to 1. The most a call can hold a process on a 429 with the defaults is (attempts - 1) × cap = 120 seconds. `429 REAUTH_RATE_LIMITED` is raised at once on every method
 with `retryAfter` null.
 
 The exception to the `POST` rules is a `POST` that carries an `Idempotency-Key`, which is `verifications()->create()`
@@ -253,7 +252,7 @@ exception reads each:
 | `{ message }` | 403 access denied, 404 `Resource not found` | `message` | `null` | the whole body |
 
 A failure below HTTP — connection refused, DNS, TLS, timeout — throws `TransportException`, which
-never carries a response. A missing or malformed id (empty, `.`, `..`, or containing `/`, `?` or `#`) throws `\InvalidArgumentException` before anything is sent. Every SDK exception implements `ProofAge\Sdk\Exceptions\ExceptionInterface`.
+never carries a response. A media download is never retried after an HTTP status (a 429 raises `RateLimitException` at once) and, by default, not after a transport failure either (`download_retry_attempts` is 1; raising it is an opt-in). A failure while the download body is being read (a connection reset mid-body) is a `TransportException` with the cause in `getPrevious()`; a local file error from `downloadMediaTo()` (the destination cannot be written or renamed) stays a `\RuntimeException`. A missing or malformed id (empty, `.`, `..`, or containing `/`, `?` or `#`) throws `\InvalidArgumentException` before anything is sent. Every SDK exception implements `ProofAge\Sdk\Exceptions\ExceptionInterface`.
 
 ## Outbound webhook (ProofAge → the workspace's webhook URL)
 
