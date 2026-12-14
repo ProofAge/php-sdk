@@ -20,9 +20,9 @@ class RetryPolicyTest extends TestCase
     }
 
     /** @param array<string, string> $headers */
-    private function response(int $status, array $headers = [], ?string $errorCode = null): Response
+    private function response(int $status, array $headers = [], ?string $errorCode = null, bool $flat = false): Response
     {
-        $body = $errorCode === null ? '' : json_encode(['error' => ['code' => $errorCode, 'message' => 'x']], JSON_THROW_ON_ERROR);
+        $body = $errorCode === null ? '' : json_encode($flat ? ['code' => $errorCode, 'message' => 'x'] : ['error' => ['code' => $errorCode, 'message' => 'x']], JSON_THROW_ON_ERROR);
 
         return new Response($status, $headers, ResourceStream::fromString($body), $this->request());
     }
@@ -241,6 +241,19 @@ class RetryPolicyTest extends TestCase
             $this->assertFalse($policy->shouldRetry($this->request($method), $this->response(429, [], 'REAUTH_RATE_LIMITED'), null));
             $this->assertFalse($policy->shouldRetry($this->request($method), $this->response(429, ['Retry-After' => '2'], 'REAUTH_RATE_LIMITED'), null));
         }
+    }
+
+    public function test_the_error_code_is_read_from_error_code_else_from_the_flat_code(): void
+    {
+        $policy = RetryPolicy::interactive();
+        $keyed = $this->request('POST', keyed: true);
+
+        $this->assertFalse($policy->shouldRetry($this->request('GET'), $this->response(429, [], 'REAUTH_RATE_LIMITED', flat: true), null));
+        $this->assertTrue($policy->shouldRetry($keyed, $this->response(409, ['Retry-After' => '1'], 'IDEMPOTENCY_KEY_IN_PROGRESS', flat: true), null));
+        $this->assertSame(3000, $policy->waitMs($this->response(409, ['Retry-After' => '3'], 'IDEMPOTENCY_KEY_IN_PROGRESS', flat: true)));
+        $this->assertSame(RetryPolicy::errorCode($this->response(409, [], 'X', flat: true)), 'X');
+        $this->assertSame(RetryPolicy::errorCode($this->response(409, [], 'Y')), 'Y');
+        $this->assertNull(RetryPolicy::errorCode($this->response(500)));
     }
 
     public function test_a_policy_built_with_three_arguments_still_works(): void

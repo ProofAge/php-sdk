@@ -80,6 +80,15 @@ class ClockSkewTest extends TestCase
         $this->assertSame([], $this->waits, 'The refused request was never accepted, so there is nothing to wait out.');
     }
 
+    public function test_a_flat_shaped_out_of_range_error_is_corrected_too(): void
+    {
+        $flat = FakeHttpClient::json(['code' => 'TIMESTAMP_OUT_OF_RANGE', 'message' => 'Clock.'], 401, ['Date' => gmdate('D, d M Y H:i:s', self::NOW + self::SKEW).' GMT']);
+        $pipeline = $this->pipeline([$flat, FakeHttpClient::json(['id' => 'ver_1'], 201)], $fake);
+
+        $this->assertSame(201, $pipeline->send($this->request('POST', keyed: true))->status());
+        $fake->assertSentCount(2);
+    }
+
     public function test_the_offset_is_kept_for_the_later_requests_of_the_client(): void
     {
         $pipeline = $this->pipeline([self::outOfRange(), FakeHttpClient::json(['ok' => true]), FakeHttpClient::json(['ok' => true])], $fake);

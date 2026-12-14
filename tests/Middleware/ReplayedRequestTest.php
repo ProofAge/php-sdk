@@ -76,6 +76,15 @@ class ReplayedRequestTest extends TestCase
         $this->assertSame([1], $this->waits, 'It waits for the next whole second of the clock.');
     }
 
+    public function test_a_flat_shaped_replayed_error_is_resent_too(): void
+    {
+        $flat = FakeHttpClient::json(['code' => 'REPLAYED_REQUEST', 'message' => 'Replayed.'], 401);
+        $pipeline = $this->pipeline([$flat, FakeHttpClient::json(['id' => 'ver_1'], 201)], $fake);
+
+        $this->assertSame(201, $pipeline->send($this->request('POST'))->status());
+        $fake->assertSentCount(2);
+    }
+
     public function test_it_applies_where_the_policy_would_not_retry_and_does_not_use_an_attempt(): void
     {
         // A single attempt, and a POST without a key: the policy retries nothing.

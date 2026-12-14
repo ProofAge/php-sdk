@@ -116,12 +116,12 @@ final class RetryMiddleware
 
     private static function isReplay(Response $response): bool
     {
-        return $response->status() === 401 && $response->json('error.code') === 'REPLAYED_REQUEST';
+        return $response->status() === 401 && RetryPolicy::errorCode($response) === 'REPLAYED_REQUEST';
     }
 
     private static function isOutOfRange(Response $response): bool
     {
-        return $response->status() === 401 && $response->json('error.code') === 'TIMESTAMP_OUT_OF_RANGE';
+        return $response->status() === 401 && RetryPolicy::errorCode($response) === 'TIMESTAMP_OUT_OF_RANGE';
     }
 
     /**

@@ -94,11 +94,11 @@ final class RetryPolicy
             }
 
             if ($response->status() === 429) {
-                return $response->json('error.code') !== self::NOT_RETRIED_429_CODE && self::waitIsWithinCap($response, $retryAfterCap);
+                return self::errorCode($response) !== self::NOT_RETRIED_429_CODE && self::waitIsWithinCap($response, $retryAfterCap);
             }
 
             if ($response->status() === 409 && $idempotent && $request->idempotencyKeyed) {
-                return $response->json('error.code') === self::IN_PROGRESS_CODE && self::waitIsWithinCap($response, $retryAfterCap);
+                return self::errorCode($response) === self::IN_PROGRESS_CODE && self::waitIsWithinCap($response, $retryAfterCap);
             }
 
             if ($response->status() === 408) {
@@ -140,6 +140,17 @@ final class RetryPolicy
     }
 
     /**
+     * The API's error code: `error.code`, else the top-level `code` (the flat shape of a 402 or an
+     * upload quality error), else null.
+     */
+    public static function errorCode(Response $response): ?string
+    {
+        $code = $response->json('error.code') ?? $response->json('code');
+
+        return is_string($code) ? $code : null;
+    }
+
+    /**
      * The Retry-After header as whole seconds: 1 to 9 digits, else null (an HTTP date, a fraction, a
      * negative number or a value too large to be a wait all read as absent).
      */
@@ -170,7 +181,7 @@ final class RetryPolicy
             return $this->delayMs;
         }
 
-        if ($response->status() === 409 && $response->json('error.code') !== self::IN_PROGRESS_CODE) {
+        if ($response->status() === 409 && self::errorCode($response) !== self::IN_PROGRESS_CODE) {
             return $this->delayMs;
         }
 
