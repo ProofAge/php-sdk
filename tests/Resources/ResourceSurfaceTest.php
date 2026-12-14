@@ -30,6 +30,7 @@ class ResourceSurfaceTest extends TestCase
         yield 'VerificationResource::__construct' => [VerificationResource::class, '__construct', "__construct({$client} \$client, ?string \$verificationId = null)"];
         yield 'VerificationResource::create' => [VerificationResource::class, 'create', 'create(array $data, ?string $idempotencyKey = null): ?array'];
         yield 'VerificationResource::list' => [VerificationResource::class, 'list', 'list(array $query = []): ?array'];
+        yield 'VerificationResource::iterate' => [VerificationResource::class, 'iterate', 'iterate(array $query = []): Generator'];
         yield 'VerificationResource::find' => [VerificationResource::class, 'find', 'find(string $id): ?array'];
         yield 'VerificationResource::get' => [VerificationResource::class, 'get', 'get(): ?array'];
         yield 'VerificationResource::acceptConsent' => [VerificationResource::class, 'acceptConsent', 'acceptConsent(array $data): ?array'];

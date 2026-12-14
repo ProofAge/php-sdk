@@ -43,6 +43,7 @@ final class Fixtures
         'error.transport' => ErrorsTest::class,
         'retry.sequence' => RetryTest::class,
         'path.segment' => PathEncodingTest::class,
+        'pagination.iterate' => PaginationTest::class,
         'webhook.verify' => WebhookVectorsTest::class,
         'webhook.sign' => WebhookVectorsTest::class,
         'hmac.request' => HmacVectorsTest::class,

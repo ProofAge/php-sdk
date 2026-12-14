@@ -183,6 +183,42 @@ class VerificationResource
     }
 
     /**
+     * Every verification the list call returns, page after page: `list($query)`, then `list()` with the
+     * previous page's `next_cursor`, until it is null. Takes the same `$query` as list() (a `cursor` in
+     * it is the place to start). Nothing is requested until the first item is asked for, and no page is
+     * requested after the consumer stops. An empty page that carries a cursor is followed; a cursor equal
+     * to the one just sent ends the iteration instead of looping.
+     *
+     * @param  array{
+     *     status?: string|list<string>|null,
+     *     external_id?: string|null,
+     *     limit?: int|null,
+     *     cursor?: string|null
+     * }  $query
+     * @return \Generator<int, array<string, mixed>>
+     */
+    public function iterate(array $query = []): \Generator
+    {
+        $key = 0;
+
+        while (true) {
+            $page = $this->list($query);
+
+            foreach ($page['data'] ?? [] as $verification) {
+                yield $key++ => $verification;
+            }
+
+            $next = $page['next_cursor'] ?? null;
+
+            if (! is_string($next) || $next === '' || $next === ($query['cursor'] ?? null)) {
+                return;
+            }
+
+            $query['cursor'] = $next;
+        }
+    }
+
+    /**
      * Get current verification (if ID was set in constructor). The same shape as find().
      *
      * @return array{
