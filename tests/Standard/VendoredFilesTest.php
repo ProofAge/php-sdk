@@ -68,11 +68,20 @@ class VendoredFilesTest extends TestCase
         // No JSON Schema library is a dependency of this SDK, so the schema's few constraints are checked by hand.
         $this->assertSame(['standard', 'files'], $schema['required']);
         $this->assertSame([], array_diff(array_keys($manifest), array_keys($schema['properties'])));
+        $this->assertIsString($manifest['standard']);
         $this->assertMatchesRegularExpression('/'.$schema['properties']['standard']['pattern'].'/', $manifest['standard']);
+        $this->assertIsArray($manifest['files']);
 
         foreach ($manifest['files'] as $path => $entry) {
+            $this->assertIsArray($entry, "{$path}: an entry is an object");
             $this->assertSame([], array_diff(array_keys($entry), ['sha256', 'kinds']), "{$path}: unexpected key");
+            $this->assertIsString($entry['sha256'] ?? null, "{$path}: sha256 is a string");
             $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $entry['sha256']);
+
+            if (array_key_exists('kinds', $entry)) {
+                $this->assertIsArray($entry['kinds'], "{$path}: kinds is a list");
+                $this->assertTrue(array_is_list($entry['kinds']), "{$path}: kinds is a list");
+            }
 
             foreach ($entry['kinds'] ?? [] as $kind) {
                 $this->assertIsString($kind);
@@ -96,6 +105,40 @@ class VendoredFilesTest extends TestCase
             $this->assertSame(1, $exit, "{$bad} was not refused");
             $this->assertStringContainsString($bad, $stderr);
             $this->assertSame([], glob($repo.'/tests/sdk-standard/*') ?: [], 'something was written');
+        }
+    }
+
+    public function test_a_manifest_entry_of_the_wrong_type_is_refused_and_nothing_is_written(): void
+    {
+        $mutations = [
+            'kinds is a string' => static function (array $manifest): array {
+                $manifest['files']['shared/errors.md']['kinds'] = 'webhook.verify';
+
+                return $manifest;
+            },
+            'kinds holds a number' => static function (array $manifest): array {
+                $manifest['files']['shared/errors.md']['kinds'] = [7];
+
+                return $manifest;
+            },
+            'an entry is a string' => static function (array $manifest): array {
+                $manifest['files']['shared/errors.md'] = 'x';
+
+                return $manifest;
+            },
+            'files is a list' => static function (array $manifest): array {
+                $manifest['files'] = [];
+
+                return $manifest;
+            },
+        ];
+
+        foreach ($mutations as $name => $mutate) {
+            $repo = $this->scratchRepo();
+            [$exit] = $this->runSync($repo, $this->scratchSource($mutate));
+
+            $this->assertSame(1, $exit, $name);
+            $this->assertSame([], glob($repo.'/tests/sdk-standard/*') ?: [], $name);
         }
     }
 

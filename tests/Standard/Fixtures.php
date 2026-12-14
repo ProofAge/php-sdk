@@ -52,6 +52,50 @@ final class Fixtures
         'hmac.webhook' => HmacVectorsTest::class,
     ];
 
+    /** @var array<string, int> kind => cases executed by a runner in this process */
+    private static array $executed = [];
+
+    /** A runner calls this at the start of every case it executes. */
+    public static function executed(string $kind): void
+    {
+        self::$executed[$kind] = (self::$executed[$kind] ?? 0) + 1;
+    }
+
+    /** How many cases of the kind the vendored fixtures hold. */
+    public static function countOf(string $kind): int
+    {
+        $count = 0;
+
+        foreach (glob(self::ROOT.'/fixtures/*.json') ?: [] as $path) {
+            foreach (self::allCases(self::load(basename($path))) as $case) {
+                $count += ($case['kind'] ?? null) === $kind ? 1 : 0;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * Fails unless each kind ran exactly as many cases as the fixtures hold, so a runner whose data
+     * provider was deleted or emptied cannot pass by running nothing. Runners call it from
+     * tearDownAfterClass(). Skipped when the run is narrowed with --filter, --group or --testsuite.
+     */
+    public static function assertExecuted(string ...$kinds): void
+    {
+        foreach ($_SERVER['argv'] ?? [] as $argument) {
+            if (preg_match('/^--(filter|group|exclude-group|testsuite|stop-on)/', (string) $argument) === 1) {
+                return;
+            }
+        }
+
+        foreach ($kinds as $kind) {
+            $expected = self::countOf($kind);
+
+            Assert::assertGreaterThan(0, $expected, "the fixtures hold no case of kind {$kind}");
+            Assert::assertSame($expected, self::$executed[$kind] ?? 0, "the runner of {$kind} must execute every case the fixtures hold");
+        }
+    }
+
     /** @return array<string, mixed> */
     public static function load(string $file): array
     {
@@ -101,7 +145,7 @@ final class Fixtures
      * @param  array<string, mixed>  $file
      * @return list<array<string, mixed>>
      */
-    private static function allCases(array $file): array
+    public static function allCases(array $file): array
     {
         if (isset($file['cases']) && is_array($file['cases'])) {
             return array_values($file['cases']);

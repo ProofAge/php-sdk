@@ -76,6 +76,7 @@ class HmacVectorsTest extends TestCase
     #[DataProvider('jsonVectors')]
     public function test_json_vector(array $vector, string $secret): void
     {
+        Fixtures::executed($vector['kind']);
         $path = $vector['path'];
 
         if (isset($vector['query'])) {
@@ -99,6 +100,7 @@ class HmacVectorsTest extends TestCase
     #[DataProvider('multipartVectors')]
     public function test_multipart_vector(array $vector, string $secret): void
     {
+        Fixtures::executed($vector['kind']);
         $hashes = [];
 
         foreach ($vector['files'] as $file) {
@@ -131,6 +133,7 @@ class HmacVectorsTest extends TestCase
     #[DataProvider('timestampedVectors')]
     public function test_timestamped_vector(array $vector, string $secret): void
     {
+        Fixtures::executed($vector['kind']);
         $timestamp = $vector['timestamp'];
         $signer = new Signer($secret);
 
@@ -160,6 +163,7 @@ class HmacVectorsTest extends TestCase
     #[DataProvider('webhookVectors')]
     public function test_webhook_vector(array $vector, string $secret): void
     {
+        Fixtures::executed($vector['kind']);
         $verifier = new WebhookSignatureVerifier($secret);
 
         $this->assertSame($vector['expected'], $verifier->generateSignature($vector['payload'], $vector['timestamp']));
@@ -176,5 +180,12 @@ class HmacVectorsTest extends TestCase
         $this->assertNotSame($vector['payload'], $canonical, 'This vector must carry bytes that re-encode differently.');
         $this->assertSame($vector['expected_canonical'], $verifier->generateSignature((string) $canonical, $vector['timestamp']));
         $this->assertTrue($verifier->verify($vector['payload'], $vector['timestamp'], $vector['expected_canonical']));
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        Fixtures::assertExecuted('hmac.request', 'hmac.multipart', 'hmac.timestamped', 'hmac.webhook');
+
+        parent::tearDownAfterClass();
     }
 }

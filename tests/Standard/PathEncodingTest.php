@@ -25,6 +25,7 @@ class PathEncodingTest extends TestCase
     #[DataProvider('segments')]
     public function test_an_id_is_sent_as_one_segment_or_refused(array $case, array $file): void
     {
+        Fixtures::executed($case['kind']);
         $fake = new FakeHttpClient(['*' => FakeHttpClient::json([])]);
         $client = new Client(['api_key' => 'vector-api-key-2026', 'secret_key' => $file['secret'], 'retry_attempts' => 1], $fake);
         $args = $case['args'];
@@ -54,5 +55,12 @@ class PathEncodingTest extends TestCase
         $this->assertSame($method, $request->method);
         $this->assertStringEndsWith($expect['path'], $request->url);
         $this->assertSame(hash_hmac('sha256', $request->header('X-Timestamp').'.'.$method.$expect['path'], $file['secret']), $request->header('X-HMAC-Signature'));
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        Fixtures::assertExecuted('path.segment');
+
+        parent::tearDownAfterClass();
     }
 }

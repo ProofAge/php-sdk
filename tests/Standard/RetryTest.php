@@ -34,6 +34,7 @@ class RetryTest extends TestCase
     #[DataProvider('sequences')]
     public function test_a_response_sequence_gives_the_attempts_waits_and_outcome(array $case, array $file): void
     {
+        Fixtures::executed($case['kind']);
         $operation = $file['operations'][$case['operation']];
         $config = ($case['config'] ?? []) + $file['defaults'];
 
@@ -203,5 +204,12 @@ class RetryTest extends TestCase
             'erasePersonalData' => $client->verifications($operation['args']['verification'])->erasePersonalData(['reason_code' => 'test_data']),
             default => throw new \UnexpectedValueException("Unknown operation {$name}"),
         };
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        Fixtures::assertExecuted('retry.sequence');
+
+        parent::tearDownAfterClass();
     }
 }

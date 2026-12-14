@@ -28,6 +28,7 @@ class PaginationTest extends TestCase
     #[DataProvider('iterations')]
     public function test_the_iterator_follows_next_cursor(array $case, array $file): void
     {
+        Fixtures::executed($case['kind']);
         $answers = array_map(static fn (array $page): Response => FakeHttpClient::json([
             'data' => array_map(static fn (string $id): array => ['id' => $id] + $file['item_template'], $page['ids']),
             'next_cursor' => $page['next_cursor'],
@@ -173,5 +174,12 @@ class PaginationTest extends TestCase
         }
 
         return $decoded;
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        Fixtures::assertExecuted('pagination.iterate');
+
+        parent::tearDownAfterClass();
     }
 }

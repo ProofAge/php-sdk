@@ -71,6 +71,12 @@ foreach ($manifest['files'] as $path => $entry) {
         fail("Manifest entry {$path} has no valid sha256");
     }
 
+    $kinds = $entry['kinds'] ?? [];
+
+    if (! is_array($kinds) || ! array_is_list($kinds) || array_filter($kinds, static fn (mixed $kind): bool => ! is_string($kind) || $kind === '') !== []) {
+        fail("Manifest entry {$path}: kinds must be a list of non-empty strings");
+    }
+
     $files[$path] = $entry['sha256'];
 }
 
