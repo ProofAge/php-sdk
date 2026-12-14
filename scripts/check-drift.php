@@ -10,7 +10,9 @@ declare(strict_types=1);
  *   (compared as a number, so v10 is newer than v9) that `git ls-remote --tags` lists, fetched from
  *   raw.githubusercontent.com/ProofAge/sdk-standard/v<N>/manifest.json. Never `main`, which may hold drafts.
  *   PROOFAGE_STANDARD_SRC (a local directory) replaces the tag lookup and the fetch with that directory's manifest.json;
- *   PROOFAGE_STANDARD_REPO replaces the repository URL given to `git ls-remote`.
+ *   PROOFAGE_STANDARD_REPO replaces the repository URL given to `git ls-remote`;
+ *   PROOFAGE_STANDARD_RAW replaces https://raw.githubusercontent.com/ProofAge/sdk-standard (a URL or a directory
+ *   holding v<N>/manifest.json), for tests.
  *   While no `v<N>` tag exists there is nothing to compare: that half is skipped with a message and does not fail.
  *
  * Exit codes: 0 both match (or the standard has no tag yet), 1 something differs (names it and the fixing command),
@@ -53,10 +55,12 @@ if ($localStandard !== null) {
 } else {
     $repository = getenv('PROOFAGE_STANDARD_REPO') ?: 'https://github.com/ProofAge/sdk-standard.git';
     $output = [];
-    exec('git ls-remote --tags '.escapeshellarg($repository).' 2>/dev/null', $output, $status);
+    // Never wait for a credentials prompt on a CI runner; keep git's own words for the failure message.
+    putenv('GIT_TERMINAL_PROMPT=0');
+    exec('git ls-remote --tags '.escapeshellarg($repository).' 2>&1', $output, $status);
 
     if ($status !== 0) {
-        fwrite(STDERR, "Could not list the tags of {$repository}\n");
+        fwrite(STDERR, "Could not list the tags of {$repository}: ".trim(implode(' ', $output))."\n");
         $unreadable = true;
         $liveManifest = null;
         $where = '';
@@ -74,7 +78,9 @@ if ($localStandard !== null) {
             $liveManifest = null;
             $where = '';
         } else {
-            $where = "https://raw.githubusercontent.com/ProofAge/sdk-standard/v{$latest}/manifest.json";
+            fwrite(STDOUT, "Latest released standard: v{$latest}\n");
+            $raw = rtrim(getenv('PROOFAGE_STANDARD_RAW') ?: 'https://raw.githubusercontent.com/ProofAge/sdk-standard', '/');
+            $where = "{$raw}/v{$latest}/manifest.json";
             $liveManifest = readSource($where);
         }
     }
