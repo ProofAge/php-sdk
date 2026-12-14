@@ -40,6 +40,7 @@ final class Fixtures
     public const RUNNERS = [
         'error.response' => ErrorsTest::class,
         'error.transport' => ErrorsTest::class,
+        'retry.sequence' => RetryTest::class,
     ];
 
     /** @return array<string, mixed> */

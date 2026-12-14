@@ -204,11 +204,30 @@ class WebhookSubscriptionResourceTest extends TestCase
         $this->fake->assertSentCount(1);
     }
 
-    public function test_delete_is_retried_after_a_server_error_as_an_idempotent_method(): void
+    public function test_delete_is_not_retried_after_a_server_error(): void
     {
         $client = $this->makeFakedClient([
             'api.test.com/v1/webhook-subscriptions/sub_1' => [
                 FakeHttpClient::json(['message' => 'Server Error'], 503),
+                FakeHttpClient::raw('', 204),
+            ],
+        ]);
+
+        try {
+            $client->webhookSubscriptions()->delete('sub_1');
+            $this->fail('Expected a ProofAgeException.');
+        } catch (ProofAgeException $e) {
+            $this->assertSame(503, $e->getCode());
+        }
+
+        $this->fake->assertSentCount(1);
+    }
+
+    public function test_delete_is_retried_after_a_rate_limit(): void
+    {
+        $client = $this->makeFakedClient([
+            'api.test.com/v1/webhook-subscriptions/sub_1' => [
+                FakeHttpClient::json(['error' => ['code' => 'RATE_LIMIT']], 429, ['Retry-After' => '0']),
                 FakeHttpClient::raw('', 204),
             ],
         ]);

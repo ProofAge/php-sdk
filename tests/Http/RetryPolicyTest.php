@@ -75,16 +75,19 @@ class RetryPolicyTest extends TestCase
         yield '200' => [200, [], false];
         yield '301' => [301, [], false];
         yield '422' => [422, [], false];
-        yield '429 without Retry-After' => [429, [], false];
+        yield '429 without Retry-After' => [429, [], true];
         yield '429 with Retry-After' => [429, ['Retry-After' => '1'], true];
         yield '500' => [500, [], false];
         yield '502' => [502, [], false];
         yield '503' => [503, ['Retry-After' => '5'], false];
+        yield '408' => [408, [], false];
+        yield '429 with an unreadable Retry-After' => [429, ['Retry-After' => 'Wed, 21 Oct 2026 07:28:00 GMT'], true];
+        yield '429 above the cap' => [429, ['Retry-After' => '61'], false];
     }
 
     /** @param array<string, string> $headers */
     #[DataProvider('postStatuses')]
-    public function test_a_post_is_retried_only_on_a_rate_limit_that_says_when(int $status, array $headers, bool $expected): void
+    public function test_a_post_is_retried_only_on_a_rate_limit(int $status, array $headers, bool $expected): void
     {
         $this->assertSame($expected, RetryPolicy::interactive()->shouldRetry($this->request('POST'), $this->response($status, $headers), null));
     }
@@ -106,7 +109,7 @@ class RetryPolicyTest extends TestCase
 
     public function test_a_delete_goes_by_its_method_unless_told_otherwise(): void
     {
-        $this->assertTrue(RetryPolicy::interactive()->shouldRetry($this->request('DELETE'), $this->response(503), null));
+        $this->assertFalse(RetryPolicy::interactive()->shouldRetry($this->request('DELETE'), $this->response(503), null), 'DELETE is retried as a POST is.');
         $this->assertTrue(RetryPolicy::interactive(idempotent: true)->shouldRetry($this->request('POST'), $this->response(503), null));
     }
 
@@ -142,7 +145,9 @@ class RetryPolicyTest extends TestCase
 
         $this->assertFalse($policy->shouldRetry($plain, null, new TransportException('Operation timed out', 28)));
         $this->assertFalse($policy->shouldRetry($plain, $this->response(500), null));
-        $this->assertFalse($policy->shouldRetry($plain, $this->response(429), null));
+        $this->assertTrue($policy->shouldRetry($plain, $this->response(429), null), 'A 429 is retried with backoff on every method.');
+        $this->assertFalse($policy->shouldRetry($plain, $this->response(429, ['Retry-After' => '1'], 'REAUTH_RATE_LIMITED'), null));
+        $this->assertFalse($policy->shouldRetry($plain, $this->response(408), null));
         $this->assertFalse($policy->shouldRetry($plain, $this->response(409, [], 'IDEMPOTENCY_KEY_IN_PROGRESS'), null));
     }
 
@@ -163,27 +168,98 @@ class RetryPolicyTest extends TestCase
         $this->assertFalse(RetryPolicy::interactive(3, 1000, idempotent: false)->shouldRetry($keyed, $this->response(500), null));
     }
 
-    public function test_a_retry_after_on_an_in_progress_409_is_waited_out_up_to_ten_seconds(): void
+    public function test_a_retry_after_on_an_in_progress_409_is_waited_out_up_to_the_cap(): void
     {
         $policy = RetryPolicy::interactive(3, 1000);
+        $keyed = $this->request('POST', keyed: true);
         $inProgress = static fn (string $retryAfter): Response => new Response(409, ['Retry-After' => $retryAfter], ResourceStream::fromString('{"error":{"code":"IDEMPOTENCY_KEY_IN_PROGRESS"}}'), new Request('POST', 'https://x', '/v1/verifications', [], null, RetryPolicy::download(), 30));
 
         $this->assertSame(1000, $policy->waitMs(null));
         $this->assertSame(1000, $policy->waitMs($inProgress('1')));
         $this->assertSame(3000, $policy->waitMs($inProgress('3')));
-        $this->assertSame(10000, $policy->waitMs($inProgress('600')));
+        $this->assertSame(60000, $policy->waitMs($inProgress('60')));
+        $this->assertTrue($policy->shouldRetry($keyed, $inProgress('60'), null));
+        $this->assertFalse($policy->shouldRetry($keyed, $inProgress('61'), null));
         $this->assertSame(1000, $policy->waitMs($inProgress('soon')));
-        $this->assertSame(1000, $policy->waitMs($this->response(503, ['Retry-After' => '5'])), 'Only the in-progress 409 waits out Retry-After.');
+        $this->assertSame(1000, $policy->waitMs($this->response(503, ['Retry-After' => '5'])), 'Only a 429 and the in-progress 409 wait out Retry-After.');
+    }
+
+    public function test_the_wait_for_a_rate_limit_is_its_retry_after_not_the_delay(): void
+    {
+        $policy = RetryPolicy::interactive(3, 5000);
+
+        $this->assertSame(2000, $policy->waitMs($this->response(429, ['Retry-After' => '2'], 'RATE_LIMIT')), 'retry_delay is neither added nor a floor.');
+        $this->assertSame(0, $policy->waitMs($this->response(429, ['Retry-After' => '0'], 'RATE_LIMIT')));
+        $this->assertSame(5000, $policy->waitMs($this->response(429, [], 'RATE_LIMIT')));
+        $this->assertSame(5000, $policy->waitMs($this->response(429, ['Retry-After' => '1.5'], 'RATE_LIMIT')));
+    }
+
+    public function test_a_get_is_retried_after_a_408_and_a_post_is_not(): void
+    {
+        $policy = RetryPolicy::interactive();
+
+        $this->assertTrue($policy->shouldRetry($this->request('GET'), $this->response(408), null));
+        $this->assertTrue($policy->shouldRetry($this->request('HEAD'), $this->response(408), null));
+        $this->assertTrue($policy->shouldRetry($this->request('POST', keyed: true), $this->response(408), null));
+        $this->assertFalse($policy->shouldRetry($this->request('POST'), $this->response(408), null));
+        $this->assertFalse($policy->shouldRetry($this->request('GET'), $this->response(404), null));
+    }
+
+    public function test_a_rate_limit_above_the_cap_is_not_retried(): void
+    {
+        $policy = RetryPolicy::interactive();
+        $capped = RetryPolicy::interactive(retryAfterCap: 0);
+
+        foreach (['GET', 'POST', 'DELETE'] as $method) {
+            $this->assertTrue($policy->shouldRetry($this->request($method), $this->response(429, ['Retry-After' => '60']), null), $method);
+            $this->assertFalse($policy->shouldRetry($this->request($method), $this->response(429, ['Retry-After' => '61']), null), $method);
+            $this->assertFalse($capped->shouldRetry($this->request($method), $this->response(429, ['Retry-After' => '1']), null), $method);
+        }
+
+        $this->assertTrue($capped->shouldRetry($this->request('GET'), $this->response(429), null), 'Without a wait there is nothing to compare with the cap.');
+        $this->assertSame(0, $capped->retryAfterCap);
+    }
+
+    public function test_an_unreadable_retry_after_is_treated_as_absent(): void
+    {
+        $policy = RetryPolicy::interactive();
+
+        foreach (['Wed, 21 Oct 2026 07:28:00 GMT', '1.5', '-1', '99999999999999999999', ''] as $header) {
+            $get = $this->response(429, ['Retry-After' => $header], 'RATE_LIMIT');
+
+            $this->assertTrue($policy->shouldRetry($this->request('GET'), $get, null), "GET {$header}");
+            $this->assertSame(1000, $policy->waitMs($get), "GET {$header}");
+            $this->assertTrue($policy->shouldRetry($this->request('POST'), $get, null), "POST {$header} is a backoff retry");
+        }
+    }
+
+    public function test_reauth_rate_limited_is_never_retried_whatever_the_header(): void
+    {
+        $policy = RetryPolicy::interactive();
+
+        foreach (['GET', 'POST'] as $method) {
+            $this->assertFalse($policy->shouldRetry($this->request($method), $this->response(429, [], 'REAUTH_RATE_LIMITED'), null));
+            $this->assertFalse($policy->shouldRetry($this->request($method), $this->response(429, ['Retry-After' => '2'], 'REAUTH_RATE_LIMITED'), null));
+        }
+    }
+
+    public function test_a_policy_built_with_three_arguments_still_works(): void
+    {
+        $policy = new RetryPolicy(3, 1000, static fn (): bool => true);
+
+        $this->assertSame(60, $policy->retryAfterCap);
+        $this->assertTrue($policy->shouldRetry($this->request(), null, null));
     }
 
     public function test_idempotent_methods(): void
     {
-        foreach (['GET', 'get', 'HEAD', 'OPTIONS', 'PUT', 'DELETE'] as $method) {
+        foreach (['GET', 'get', 'HEAD'] as $method) {
             $this->assertTrue(RetryPolicy::isIdempotent($method), $method);
         }
 
-        $this->assertFalse(RetryPolicy::isIdempotent('POST'));
-        $this->assertFalse(RetryPolicy::isIdempotent('PATCH'));
+        foreach (['POST', 'PATCH', 'DELETE', 'PUT', 'OPTIONS'] as $method) {
+            $this->assertFalse(RetryPolicy::isIdempotent($method), $method);
+        }
     }
 
     /** @return iterable<string, array{int, bool}> */
@@ -196,6 +272,7 @@ class RetryPolicyTest extends TestCase
         yield '400' => [400, false];
         yield '401' => [401, false];
         yield '404' => [404, false];
+        yield '408' => [408, true];
         yield '422' => [422, false];
         yield '429' => [429, true];
         yield '500' => [500, true];

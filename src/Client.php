@@ -83,15 +83,17 @@ class Client
      * `name/version` tokens are prepended to X-ProofAge-Sdk (outermost first) and its products
      * to the default User-Agent. Nothing can remove this SDK's own token.
      *
-     * @param  array{api_key?: string, secret_key?: string, base_url?: string, version?: string, timeout?: int, retry_attempts?: int, retry_delay?: int, download_retry_attempts?: int, sdk_tokens?: list<string>, user_agent_prefix?: string, ca_bundle?: string}  $config  `ca_bundle` is a CA file or directory for the bundled cURL transport; leave it out to use PHP's and the system's own
+     * @param  array{api_key?: string, secret_key?: string, base_url?: string, version?: string, timeout?: int, retry_attempts?: int, retry_delay?: int, retry_after_cap?: int, download_retry_attempts?: int, sdk_tokens?: list<string>, user_agent_prefix?: string, ca_bundle?: string}  $config  `ca_bundle` is a CA file or directory for the bundled cURL transport; leave it out to use PHP's and the system's own
      * @param  HttpClient|null  $transport  defaults to CurlHttpClient
      * @param  ExceptionFactory|null  $exceptions  defaults to the SDK's own exception classes
      * @param  callable(int): void|null  $sleep  waits between retry attempts; receives microseconds and
      *                                           defaults to usleep(). A host framework passes its own
      *                                           (Laravel: `Sleep::usleep(...)`) so its test fakes cover
      *                                           the wait instead of the suite sleeping for real.
+     * @param  callable(): int|null  $clock  Unix seconds for X-Timestamp and the same-second wait; defaults to time().
+     *                                       Tests pass a fake clock together with a fake `$sleep`.
      */
-    public function __construct(#[\SensitiveParameter] array $config, ?HttpClient $transport = null, ?ExceptionFactory $exceptions = null, ?callable $sleep = null)
+    public function __construct(#[\SensitiveParameter] array $config, ?HttpClient $transport = null, ?ExceptionFactory $exceptions = null, ?callable $sleep = null, ?callable $clock = null)
     {
         $this->config = array_merge([
             'base_url' => self::DEFAULT_BASE_URL,
@@ -99,6 +101,7 @@ class Client
             'timeout' => 30,
             'retry_attempts' => 3,
             'retry_delay' => 1000,
+            'retry_after_cap' => 60,
             'download_retry_attempts' => 1,
         ], $config);
 
@@ -108,7 +111,7 @@ class Client
         $this->validateConfig();
 
         $this->transport = $transport ?? $this->defaultTransport();
-        $clock = new Clock;
+        $clock = new Clock($clock);
         $this->sign = new SignMiddleware((string) $this->config['api_key'], new Signer((string) $this->config['secret_key']), $this->sdkIdentity(), $clock);
         $this->pipeline = new Pipeline($this->transport, $this->sign, new RetryMiddleware($sleep, $clock));
     }
@@ -159,7 +162,7 @@ class Client
      */
     public function makeRequest(string $method, string $endpoint, array $data = [], array $files = []): Response
     {
-        return $this->sendJsonOrMultipart($method, $endpoint, $data, $files, RetryPolicy::interactive($this->retryAttempts(), $this->retryDelay()));
+        return $this->sendJsonOrMultipart($method, $endpoint, $data, $files, RetryPolicy::interactive($this->retryAttempts(), $this->retryDelay(), retryAfterCap: $this->retryAfterCap()));
     }
 
     /**
@@ -186,7 +189,7 @@ class Client
             throw new \InvalidArgumentException('The idempotency key must be 1 to 255 printable ASCII characters (no spaces).');
         }
 
-        return $this->sendJsonOrMultipart($method, $endpoint, $data, [], RetryPolicy::interactive($this->retryAttempts(), $this->retryDelay()), [RetryPolicy::IDEMPOTENCY_KEY_HEADER => $key]);
+        return $this->sendJsonOrMultipart($method, $endpoint, $data, [], RetryPolicy::interactive($this->retryAttempts(), $this->retryDelay(), retryAfterCap: $this->retryAfterCap()), [RetryPolicy::IDEMPOTENCY_KEY_HEADER => $key]);
     }
 
     private static function uuidV4(): string
@@ -200,8 +203,9 @@ class Client
 
     /**
      * makeRequest() for a call that must not be repeated blindly whatever its method: it is
-     * retried only as a POST is, after a 429 carrying Retry-After or a connection failure
-     * that never reached the server, and never after another status or a timeout.
+     * retried only as a POST is: after a 429 (waiting out its Retry-After up to
+     * `retry_after_cap`) or a connection failure that never reached the server, and never after
+     * another status, a 409 or a timeout.
      *
      * VerificationResource::erasePersonalData() sends its DELETE through it: a 5xx or a
      * timeout there leaves the outcome unknown, and the API's 409 and 503 carry their own
@@ -216,7 +220,7 @@ class Client
      */
     public function makeNonIdempotentRequest(string $method, string $endpoint, array $data = []): Response
     {
-        return $this->sendJsonOrMultipart($method, $endpoint, $data, [], RetryPolicy::interactive($this->retryAttempts(), $this->retryDelay(), idempotent: false));
+        return $this->sendJsonOrMultipart($method, $endpoint, $data, [], RetryPolicy::interactive($this->retryAttempts(), $this->retryDelay(), idempotent: false, retryAfterCap: $this->retryAfterCap()));
     }
 
     /**
@@ -457,7 +461,7 @@ class Client
             throw $this->exceptions->configuration('Base URL is required');
         }
 
-        foreach (['timeout' => 1, 'retry_attempts' => 0, 'retry_delay' => 0, 'download_retry_attempts' => 0] as $key => $minimum) {
+        foreach (['timeout' => 1, 'retry_attempts' => 0, 'retry_delay' => 0, 'retry_after_cap' => 0, 'download_retry_attempts' => 0] as $key => $minimum) {
             $this->config[$key] = $this->integerSetting($key, $minimum);
         }
 
@@ -646,6 +650,11 @@ class Client
     private function retryDelay(): int
     {
         return (int) $this->config['retry_delay'];
+    }
+
+    private function retryAfterCap(): int
+    {
+        return max(0, (int) ($this->config['retry_after_cap'] ?? 60));
     }
 
     private function downloadRetryAttempts(): int

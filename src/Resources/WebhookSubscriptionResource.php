@@ -86,8 +86,9 @@ class WebhookSubscriptionResource
      * sent. The API answers 204 No Content. An id that is not one of the workspace's
      * subscriptions throws a ProofAgeException with getCode() 404.
      *
-     * Like every DELETE, this is retried after a 5xx or a timeout. If the first attempt did
-     * delete the subscription, the retry answers 404.
+     * A DELETE is retried as a POST is: after a 429 and when the request never left, not after a
+     * 5xx or a timeout. If one of those leaves you unsure, call it again: when the first attempt did
+     * delete the subscription, the second answers 404.
      */
     public function delete(string $id): void
     {

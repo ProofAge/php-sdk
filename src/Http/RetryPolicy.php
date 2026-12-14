@@ -7,38 +7,41 @@ namespace ProofAge\Sdk\Http;
 use ProofAge\Sdk\Exceptions\TransportException;
 
 /**
- * How many attempts a request gets and what earns another one. Constant delay, no
- * backoff, no jitter; Retry-After gates a POST retry but its value is not waited out.
+ * How many attempts a request gets and what earns another one. A constant delay, no backoff and no
+ * jitter, except that a 429 (and a 409 IDEMPOTENCY_KEY_IN_PROGRESS) is waited out for exactly the
+ * Retry-After it carries, up to the cap.
  */
 final class RetryPolicy
 {
     /**
-     * Methods a repeated request cannot do harm with. POST (create, consent, upload,
-     * submit, blocked-face) and PATCH are left out.
+     * Methods a repeated request cannot do harm with. Everything else - POST (create, consent,
+     * upload, submit, blocked-face), PATCH and DELETE - is retried only as a POST is.
      */
-    private const IDEMPOTENT_METHODS = ['GET', 'HEAD', 'OPTIONS', 'PUT', 'DELETE', 'TRACE'];
+    private const IDEMPOTENT_METHODS = ['GET', 'HEAD'];
 
     public const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key';
 
     /** The 409 the API answers while the first request with the same Idempotency-Key is still running. */
     private const IN_PROGRESS_CODE = 'IDEMPOTENCY_KEY_IN_PROGRESS';
 
-    /** A 429 that does not clear within seconds, so it is never retried, key or no key. */
-    private const NOT_RETRIED_429_CODE = 'REAUTH_RATE_LIMITED';
+    /** A 429 that does not clear within seconds (it clears over 24 hours), so it is never retried. */
+    public const NOT_RETRIED_429_CODE = 'REAUTH_RATE_LIMITED';
 
-    /** Longest Retry-After waited out, in seconds. */
-    private const MAX_RETRY_AFTER_SECONDS = 10;
+    /** Default longest Retry-After waited out, in seconds. */
+    public const DEFAULT_RETRY_AFTER_CAP = 60;
 
     /** Total attempts, >= 1. */
     public readonly int $maxAttempts;
 
     /**
      * @param  \Closure(Request, ?Response, ?TransportException): bool  $decide
+     * @param  int  $retryAfterCap  seconds: the longest Retry-After the SDK waits out; a longer one is raised at once
      */
     public function __construct(
         int $maxAttempts,
         public readonly int $delayMs,
         private readonly \Closure $decide,
+        public readonly int $retryAfterCap = self::DEFAULT_RETRY_AFTER_CAP,
     ) {
         $this->maxAttempts = max(1, $maxAttempts);
     }
@@ -46,36 +49,40 @@ final class RetryPolicy
     /**
      * The policy of every JSON and multipart call.
      *
-     * An idempotent request (GET) is retried after a transport failure, a 429, or any
-     * non-2xx that is not a 4xx (a 3xx or a 5xx).
+     * An idempotent request (GET, HEAD, or a call Client marked as carrying an Idempotency-Key) is
+     * retried after a transport failure, a 408, a 429, or a 5xx (any non-2xx that is not a 4xx).
      *
-     * A POST is retried only when a retry cannot make the server act twice: after a
-     * transport failure the transport marked as never sent (DNS, connection refused, TLS
-     * handshake), or after a 429 that carries Retry-After, which the API's rate limiter
-     * sends before the request is handled. A 5xx or a timeout is not retried: the server
-     * may already have created the verification, stored the upload or submitted it, and a
-     * second attempt would do it again. The caller decides, knowing what it sent.
+     * Any other request (a POST, a DELETE) is retried only when a retry cannot make the server act
+     * twice: after a transport failure the transport marked as never sent (DNS, connection refused,
+     * TLS handshake), or after a 429, which the API's rate limiter sends before the request is
+     * handled. A 5xx, a timeout or a 408 is not retried: the server may already have created the
+     * verification, stored the upload or submitted it, and a second attempt would do it again. The
+     * caller decides, knowing what it sent.
      *
-     * $idempotent overrides what the method says. False gives a call the rules of a POST
-     * whatever its method: the erasure DELETE (/verifications/{id}/personal-data) is
-     * idempotent by HTTP, but a 5xx or a timeout there leaves the caller not knowing whether
-     * the data is gone, and the API answers 409 or 503 with its own Retry-After for the
-     * caller to act on, so it is not repeated blindly. Null (the default) goes by the method.
+     * A 429 is retried on every method: with a readable Retry-After (whole seconds) it waits that
+     * long, without one it backs off by $delayMs. A Retry-After above $retryAfterCap is not waited
+     * out: the call ends in RateLimitException carrying the wait. A 429 REAUTH_RATE_LIMITED (more
+     * than 10 face re-verifications of one reference in 24 hours) is never retried and carries no
+     * wait: it does not clear within seconds.
      *
-     * A request Client marked as carrying an Idempotency-Key ({@see Request::$idempotencyKeyed}; a header
-     * added by a middleware does not count, the API ignores the key on other endpoints) is idempotent whatever its method: the API
-     * replays the first response for the same key and request, so a retry cannot create
-     * twice. It then gets the rules of a GET, plus a retry of 409 IDEMPOTENCY_KEY_IN_PROGRESS
-     * (the first attempt is still running), which waits out the response's Retry-After.
-     * $idempotent = false still wins over the key. A 429 REAUTH_RATE_LIMITED (more than 10
-     * face re-verifications of one reference in 24 hours) is not retried: it does not clear
-     * within seconds.
+     * $idempotent overrides what the method says. False gives a call the rules of a POST whatever
+     * its method: the erasure DELETE (/verifications/{id}/personal-data) must not be repeated after
+     * a 409, a 5xx or a timeout, because the erasure may already have happened, and the API answers
+     * 409 or 503 with its own Retry-After for the caller to act on. Null (the default) goes by the
+     * method.
+     *
+     * A request Client marked as carrying an Idempotency-Key ({@see Request::$idempotencyKeyed}; a
+     * header added by a middleware does not count, the API ignores the key on other endpoints) is
+     * idempotent whatever its method: the API replays the first response for the same key and
+     * request, so a retry cannot create twice. It then gets the rules of a GET, plus a retry of 409
+     * IDEMPOTENCY_KEY_IN_PROGRESS (the first attempt is still running), which waits out the
+     * response's Retry-After up to the cap. $idempotent = false still wins over the key.
      */
-    public static function interactive(int $attempts = 3, int $delayMs = 1000, ?bool $idempotent = null): self
+    public static function interactive(int $attempts = 3, int $delayMs = 1000, ?bool $idempotent = null, int $retryAfterCap = self::DEFAULT_RETRY_AFTER_CAP): self
     {
         $override = $idempotent;
 
-        return new self($attempts, $delayMs, static function (Request $request, ?Response $response, ?TransportException $error) use ($override): bool {
+        return new self($attempts, $delayMs, static function (Request $request, ?Response $response, ?TransportException $error) use ($override, $retryAfterCap): bool {
             $idempotent = $override ?? (self::isIdempotent($request->method) || $request->idempotencyKeyed);
 
             if ($error !== null) {
@@ -87,15 +94,15 @@ final class RetryPolicy
             }
 
             if ($response->status() === 429) {
-                if ($response->header('Retry-After') === null && $response->json('error.code') === self::NOT_RETRIED_429_CODE) {
-                    return false;
-                }
-
-                return $idempotent || $response->header('Retry-After') !== null;
+                return $response->json('error.code') !== self::NOT_RETRIED_429_CODE && self::waitIsWithinCap($response, $retryAfterCap);
             }
 
             if ($response->status() === 409 && $idempotent && $request->idempotencyKeyed) {
-                return $response->json('error.code') === self::IN_PROGRESS_CODE;
+                return $response->json('error.code') === self::IN_PROGRESS_CODE && self::waitIsWithinCap($response, $retryAfterCap);
+            }
+
+            if ($response->status() === 408) {
+                return $idempotent;
             }
 
             if ($response->status() >= 400 && $response->status() < 500) {
@@ -103,7 +110,15 @@ final class RetryPolicy
             }
 
             return $idempotent;
-        });
+        }, $retryAfterCap);
+    }
+
+    /** Whether the response's readable Retry-After, if it has one, is at most the cap. An absent or unreadable one is a backoff, not a wait. */
+    private static function waitIsWithinCap(Response $response, int $retryAfterCap): bool
+    {
+        $seconds = self::retryAfterSeconds($response);
+
+        return $seconds === null || $seconds <= $retryAfterCap;
     }
 
     /**
@@ -145,23 +160,23 @@ final class RetryPolicy
     }
 
     /**
-     * Milliseconds to wait before the next attempt: the constant delay, or for a 409
-     * IDEMPOTENCY_KEY_IN_PROGRESS the response's Retry-After (whole seconds, at most 10) when
-     * that is longer. Every other retry keeps the constant delay.
+     * Milliseconds to wait before the next attempt: for a 429, and for a 409
+     * IDEMPOTENCY_KEY_IN_PROGRESS, exactly the response's readable Retry-After ($delayMs is neither
+     * added nor a floor); otherwise the constant delay.
      */
     public function waitMs(?Response $response = null): int
     {
-        if ($response === null || $response->status() !== 409 || $response->json('error.code') !== self::IN_PROGRESS_CODE) {
+        if ($response === null || ! in_array($response->status(), [409, 429], true)) {
             return $this->delayMs;
         }
 
-        $retryAfter = $response->header('Retry-After');
-
-        if ($retryAfter === null || preg_match('/^\d+$/', trim($retryAfter)) !== 1) {
+        if ($response->status() === 409 && $response->json('error.code') !== self::IN_PROGRESS_CODE) {
             return $this->delayMs;
         }
 
-        return max($this->delayMs, min((int) $retryAfter, self::MAX_RETRY_AFTER_SECONDS) * 1000);
+        $seconds = self::retryAfterSeconds($response);
+
+        return $seconds === null ? $this->delayMs : $seconds * 1000;
     }
 
     public function shouldRetry(Request $request, ?Response $response, ?TransportException $error): bool

@@ -12,7 +12,8 @@ use ProofAge\Sdk\Http\RetryPolicy;
  * none (or one that is not whole seconds, such as an HTTP date).
  *
  * The SDK waits out a Retry-After at or below the `retry_after_cap` setting and raises this error
- * above it, at once, carrying the wait.
+ * above it, at once, carrying the wait. A 429 REAUTH_RATE_LIMITED clears over 24 hours: it is raised at
+ * once on every method and $retryAfter is null whatever headers came with it.
  */
 class RateLimitException extends ProofAgeException
 {
@@ -22,6 +23,6 @@ class RateLimitException extends ProofAgeException
     {
         parent::__construct($message, $code, $previous, $response);
 
-        $this->retryAfter = RetryPolicy::retryAfterSeconds($response);
+        $this->retryAfter = $this->getErrorCode() === RetryPolicy::NOT_RETRIED_429_CODE ? null : RetryPolicy::retryAfterSeconds($response);
     }
 }
