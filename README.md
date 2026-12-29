@@ -6,7 +6,7 @@ verification. Runtime dependencies are `php ^8.1`, `ext-curl`, `ext-json` and th
 `psr/http-message` interfaces — nothing else, so it installs cleanly next to whatever your
 project already uses.
 
-Implements ProofAge SDK standard v1 ([the standard](https://github.com/ProofAge/sdk-standard/tree/v1)): the same
+Implements ProofAge SDK standard v2 ([the standard](https://github.com/ProofAge/sdk-standard/tree/v2)): the same
 error kinds, retry rules, webhook helpers and conformance fixtures as the other ProofAge server SDKs.
 
 On Laravel, use [`proofage/laravel-client`](https://github.com/ProofAge/laravel-client) instead:
@@ -192,6 +192,25 @@ foreach ($client->verifications()->iterate(['status' => 'approved', 'limit' => 1
 A status list is sent comma-separated and null entries are left out. The query is signed as the API
 normalizes it (keys sorted, RFC 3986 encoding). Send the same filters with every `cursor`.
 
+### Expected details
+
+On an Identity (KYC) workspace, send the name and date of birth you expect and ProofAge compares
+them with the ID document ([guide](https://docs.proofage.net/integration/expected-details)):
+
+```php
+$created = $client->verifications()->create([
+    'external_id' => 'student-4821',
+    'expected_details' => ['first_name' => 'Ada', 'last_name' => 'Lovelace', 'date_of_birth' => '1998-04-03'],
+]);
+
+// later, or from the webhook payload
+$verification = $client->verifications($created['id'])->get();
+$verification['expected_details']['result']; // match, partial, mismatch, not_compared or null
+```
+
+By default a mismatch leaves a live verification in `review` with a `reason`, for your team to
+decide: act on the webhook.
+
 ### Test outcomes
 
 In a test workspace, finish a verification with a chosen outcome to exercise your webhook handler
@@ -203,7 +222,7 @@ $client->verifications($id)->setTestOutcome(['status' => 'approved']);
 $client->verifications($id)->setTestOutcome(['status' => 'resubmission_requested', 'reason' => 'Blurry photo']);
 ```
 
-In a document check the outcome carries made-up document values (none with `review`). Pass `document`
+In a document check the outcome carries made-up document values (none with a plain `review`). Pass `document`
 to choose some of them; the rest stay made up:
 
 ```php
@@ -214,7 +233,7 @@ $client->verifications($id)->setTestOutcome([
 ```
 
 The keys are the ones `document()` returns. An age workspace takes fewer of them than a KYC one; the
-method's PHPDoc and `AGENTS.md` list them. `document` is refused with `review`.
+method's PHPDoc and `AGENTS.md` list them. `document` is refused with `review`, except to rehearse a mismatch of expected details.
 
 ### Erasing personal data
 

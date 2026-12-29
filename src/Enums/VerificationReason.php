@@ -13,14 +13,16 @@ namespace ProofAge\Sdk\Enums;
  * release, so look a code up with tryFrom(), never from(): null means "a code this SDK
  * version does not know", to be handled, not asserted.
  *
- * outcome() is `declined` (the verification ends declined) or `resubmission` (the person is asked
- * to try again); scope() says what the reason is about (`selfie`, `document.front`, `aml`, ...).
+ * outcome() is `declined` (the verification ends declined), `resubmission` (the person is asked
+ * to try again) or `review` (your team decides); scope() says what the reason is about (`selfie`, `document.front`, `aml`, ...).
  */
 enum VerificationReason: string
 {
     public const OUTCOME_DECLINED = 'declined';
 
     public const OUTCOME_RESUBMISSION = 'resubmission';
+
+    public const OUTCOME_REVIEW = 'review';
 
     /** @var array<string, array{string, string}> value => [outcome, scope] */
     private const FACTS = [
@@ -54,6 +56,9 @@ enum VerificationReason: string
         'document.checks.not_provided' => ['declined', 'document'],
         'document.birth_date.conflict' => ['resubmission', 'document'],
         'document.expired' => ['resubmission', 'document'],
+        'expected_details.name.mismatch' => ['review', 'expected_details'],
+        'expected_details.date_of_birth.mismatch' => ['review', 'expected_details'],
+        'expected_details.not_compared' => ['review', 'expected_details'],
         'verification.attempts.exhausted' => ['declined', 'verification'],
         'selfie.face.not_clear' => ['resubmission', 'selfie'],
         'selfie.face.occluded' => ['resubmission', 'selfie'],
@@ -104,6 +109,9 @@ enum VerificationReason: string
     case DOCUMENT_CHECKS_NOT_PROVIDED = 'document.checks.not_provided';
     case DOCUMENT_BIRTH_DATE_CONFLICT = 'document.birth_date.conflict';
     case DOCUMENT_EXPIRED = 'document.expired';
+    case EXPECTED_DETAILS_NAME_MISMATCH = 'expected_details.name.mismatch';
+    case EXPECTED_DETAILS_DATE_OF_BIRTH_MISMATCH = 'expected_details.date_of_birth.mismatch';
+    case EXPECTED_DETAILS_NOT_COMPARED = 'expected_details.not_compared';
     case VERIFICATION_ATTEMPTS_EXHAUSTED = 'verification.attempts.exhausted';
     case SELFIE_FACE_NOT_CLEAR = 'selfie.face.not_clear';
     case SELFIE_FACE_OCCLUDED = 'selfie.face.occluded';
@@ -123,7 +131,7 @@ enum VerificationReason: string
     case SELFIE_LIVENESS_INCOMPLETE = 'selfie.liveness.incomplete';
     case SELFIE_LIVENESS_NOT_COMPLETED = 'selfie.liveness.not_completed';
 
-    /** `declined` or `resubmission`. */
+    /** `declined`, `resubmission` or `review`. */
     public function outcome(): string
     {
         return self::FACTS[$this->value][0];

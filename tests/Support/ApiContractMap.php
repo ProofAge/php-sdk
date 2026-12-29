@@ -42,7 +42,7 @@ class ApiContractMap
             ],
             'verifications.create' => [
                 'method' => 'POST', 'path' => '/verifications', 'operationId' => 'createVerification',
-                'request' => ['callback_url', 'external_id', 'external_metadata', 'metadata', 'reference_verification_id'],
+                'request' => ['callback_url', 'expected_details', 'external_id', 'external_metadata', 'metadata', 'reference_verification_id'],
                 'response' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth', 'url'],
                 'responseStatus' => '201',
             ],
@@ -56,7 +56,7 @@ class ApiContractMap
             'verifications.find' => [
                 'method' => 'GET', 'path' => '/verifications/{verification}', 'operationId' => 'getVerification',
                 'request' => [],
-                'response' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth'],
+                'response' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth', 'expected_details'],
             ],
             'verifications.acceptConsent' => [
                 'method' => 'POST', 'path' => '/verifications/{verification}/consent', 'operationId' => 'acceptConsent',
@@ -101,7 +101,7 @@ class ApiContractMap
             'verifications.setTestOutcome' => [
                 'method' => 'POST', 'path' => '/verifications/{verification}/test-outcome', 'operationId' => 'setTestVerificationOutcome',
                 'request' => ['status', 'reason', 'document'],
-                'response' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth'],
+                'response' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth', 'expected_details'],
             ],
             'webhookSubscriptions.create' => [
                 'method' => 'POST', 'path' => '/webhook-subscriptions', 'operationId' => 'createWebhookSubscription',

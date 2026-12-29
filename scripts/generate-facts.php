@@ -58,7 +58,7 @@ $cases = '';
 $table = '';
 
 foreach ($facts['reasons'] as $reason) {
-    if (! is_string($reason['code'] ?? null) || ! in_array($reason['outcome'] ?? null, ['declined', 'resubmission'], true) || ! is_string($reason['scope'] ?? null)) {
+    if (! is_string($reason['code'] ?? null) || ! in_array($reason['outcome'] ?? null, ['declined', 'resubmission', 'review'], true) || ! is_string($reason['scope'] ?? null)) {
         fail('A reason in x-proofage has no code, outcome or scope: '.json_encode($reason));
     }
 
@@ -82,8 +82,8 @@ namespace ProofAge\Sdk\Enums;
  * release, so look a code up with tryFrom(), never from(): null means "a code this SDK
  * version does not know", to be handled, not asserted.
  *
- * outcome() is `declined` (the verification ends declined) or `resubmission` (the person is asked
- * to try again); scope() says what the reason is about (`selfie`, `document.front`, `aml`, ...).
+ * outcome() is `declined` (the verification ends declined), `resubmission` (the person is asked
+ * to try again) or `review` (your team decides); scope() says what the reason is about (`selfie`, `document.front`, `aml`, ...).
  */
 enum VerificationReason: string
 {
@@ -91,12 +91,14 @@ enum VerificationReason: string
 
     public const OUTCOME_RESUBMISSION = 'resubmission';
 
+    public const OUTCOME_REVIEW = 'review';
+
     /** @var array<string, array{string, string}> value => [outcome, scope] */
     private const FACTS = [
 {TABLE}    ];
 
 {CASES}
-    /** `declined` or `resubmission`. */
+    /** `declined`, `resubmission` or `review`. */
     public function outcome(): string
     {
         return self::FACTS[\$this->value][0];

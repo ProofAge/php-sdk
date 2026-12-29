@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+Implements ProofAge SDK standard v2.
+
+### Added
+
+- `expected_details` in the `create()` request shape (the name and date of birth you expect, Identity (KYC)
+  workspaces) and in the `find()`, `get()` and `setTestOutcome()` response shapes (how each value compares with the
+  document). Webhooks carry the same array in `$delivery->payload`.
+- The reason codes `expected_details.name.mismatch`, `expected_details.date_of_birth.mismatch` and
+  `expected_details.not_compared`, and `VerificationReason::OUTCOME_REVIEW`.
+
+### Changed
+
+- `VerificationReason::outcome()` can return `review`, and `scope()` `expected_details`. Code that treats every
+  outcome other than `declined` as a request to try again must handle `review`.
+- A live verification created with expected details can stay in `review`, with a `reason`.
+
 ## 0.19.0 - 2026-12-14
 
 Implements ProofAge SDK standard v1.

@@ -14,6 +14,21 @@ use ProofAge\Sdk\Http\PathSegment;
 use ProofAge\Sdk\Http\Response;
 use Psr\Http\Message\StreamInterface;
 
+/**
+ * The comparison of the expected details with the document. `result` values are `match`, `partial`,
+ * `mismatch` and `not_compared` (read them as open strings), and null until a document is compared.
+ *
+ * @phpstan-type ExpectedDetailsField array{result: string|null, expected: string|null, document: string|null}
+ * @phpstan-type ExpectedDetails array{
+ *     result: string|null,
+ *     fields: array{
+ *         first_name?: ExpectedDetailsField,
+ *         last_name?: ExpectedDetailsField,
+ *         full_name?: ExpectedDetailsField,
+ *         date_of_birth?: ExpectedDetailsField
+ *     }
+ * }
+ */
 class VerificationResource
 {
     public const GENDER_FEMALE = 0;
@@ -58,6 +73,13 @@ class VerificationResource
      * 422 REFERENCE_NOT_APPROVED, REFERENCE_NOT_SUPPORTED or REFERENCE_UNAVAILABLE (a
      * ValidationException), 429 REAUTH_RATE_LIMITED.
      *
+     * `expected_details` is the name and date of birth you expect, compared with the ID
+     * document: `first_name` with `last_name`, or `full_name`, and `date_of_birth` (`YYYY-MM-DD`)
+     * alone or with either. Identity (KYC) workspaces only, signed requests only. An unsigned
+     * request throws 401 MISSING_SIGNATURE, a refused value a ValidationException with the field
+     * under `expected_details`. find(), get(), setTestOutcome() and the webhooks then carry an
+     * `expected_details` array; the create response and list() do not.
+     *
      * Every call sends an `Idempotency-Key`: a fresh UUID v4, or `$idempotencyKey` (1 to 255
      * printable ASCII characters). The SDK reuses it on its own retries, so a timeout or a 5xx
      * never creates a second verification; pass your own key, stored with your order, to make a
@@ -76,6 +98,7 @@ class VerificationResource
      *     external_metadata?: array<string, mixed>,
      *     metadata?: array<string, mixed>,
      *     reference_verification_id?: string,
+     *     expected_details?: array{first_name?: string, last_name?: string, full_name?: string, date_of_birth?: string},
      *     page_url?: string
      * }  $data
      * @return array{
@@ -124,7 +147,8 @@ class VerificationResource
      *     consent_accepted_at: string|null,
      *     created_at: string,
      *     updated_at: string,
-     *     reauth?: array{reference_verification_id: string|null, reference_verified_at: string|null}
+     *     reauth?: array{reference_verification_id: string|null, reference_verified_at: string|null},
+     *     expected_details?: ExpectedDetails
      * }|null
      */
     public function find(string $id): ?array
@@ -248,7 +272,8 @@ class VerificationResource
      *     consent_accepted_at: string|null,
      *     created_at: string,
      *     updated_at: string,
-     *     reauth?: array{reference_verification_id: string|null, reference_verified_at: string|null}
+     *     reauth?: array{reference_verification_id: string|null, reference_verified_at: string|null},
+     *     expected_details?: ExpectedDetails
      * }|null
      */
     public function get(): ?array
@@ -606,8 +631,9 @@ class VerificationResource
      * and `resubmission_requested` fill it with made-up values. `document` chooses values instead,
      * by the names document() returns; the ones left out stay made up. An age workspace takes
      * `type`, `issuing_country`, `issuing_subdivision`, `first_name`, `last_name`,
-     * `date_of_birth` and `document_number`; a KYC workspace takes all of them. It is refused with
-     * `review` and for a check that reads no document. Countries are ISO 3166-1 alpha-2, dates
+     * `date_of_birth` and `document_number`; a KYC workspace takes all of them. It is refused for a
+     * check that reads no document, and with `review` unless the verification has
+     * `expected_details` and the document would send it to review (a rehearsed mismatch). Countries are ISO 3166-1 alpha-2, dates
      * are `YYYY-MM-DD`.
      *
      * Returns the verification in the shape find() returns. A live workspace throws a
@@ -650,7 +676,8 @@ class VerificationResource
      *     consent_accepted_at: string|null,
      *     created_at: string,
      *     updated_at: string,
-     *     reauth?: array{reference_verification_id: string|null, reference_verified_at: string|null}
+     *     reauth?: array{reference_verification_id: string|null, reference_verified_at: string|null},
+     *     expected_details?: ExpectedDetails
      * }|null
      */
     public function setTestOutcome(array $data): ?array
