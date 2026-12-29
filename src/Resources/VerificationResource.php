@@ -569,7 +569,7 @@ class VerificationResource
      * `reason_code` is required: pass an {@see ErasureReasonCode} value. `reason` is free-text
      * detail, at most 1000 characters, and is required when `reason_code` is `other`.
      *
-     * Only `approved`, `declined`, `abandoned` and `expired` verifications can be erased: any
+     * Only `approved`, `declined`, `abandoned`, `expired` and live `review` verifications can be erased: any
      * other status throws a ValidationException with getErrorCode() VERIFICATION_NOT_FINAL, and
      * a missing or unknown `reason_code`, or `other` without a `reason`, throws one with
      * VALIDATION_ERROR. Another workspace's verification throws a ProofAgeException with
