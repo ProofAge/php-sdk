@@ -58,7 +58,7 @@ $cases = '';
 $table = '';
 
 foreach ($facts['reasons'] as $reason) {
-    if (! is_string($reason['code'] ?? null) || ! in_array($reason['outcome'] ?? null, ['declined', 'resubmission', 'review'], true) || ! is_string($reason['scope'] ?? null)) {
+    if (! is_string($reason['code'] ?? null) || ! is_string($reason['outcome'] ?? null) || $reason['outcome'] === '' || ! is_string($reason['scope'] ?? null)) {
         fail('A reason in x-proofage has no code, outcome or scope: '.json_encode($reason));
     }
 
@@ -83,7 +83,8 @@ namespace ProofAge\Sdk\Enums;
  * version does not know", to be handled, not asserted.
  *
  * outcome() is `declined` (the verification ends declined), `resubmission` (the person is asked
- * to try again) or `review` (your team decides); scope() says what the reason is about (`selfie`, `document.front`, `aml`, ...).
+ * to try again), `review` (your team decides) or a value a newer API added, so give a match on it
+ * a default; scope() says what the reason is about (`selfie`, `document.front`, `aml`, ...).
  */
 enum VerificationReason: string
 {
@@ -98,7 +99,7 @@ enum VerificationReason: string
 {TABLE}    ];
 
 {CASES}
-    /** `declined`, `resubmission` or `review`. */
+    /** `declined`, `resubmission`, `review`, or a value a newer API added. */
     public function outcome(): string
     {
         return self::FACTS[\$this->value][0];

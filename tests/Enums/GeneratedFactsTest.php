@@ -68,6 +68,35 @@ class GeneratedFactsTest extends TestCase
         );
     }
 
+    /** The standard: an SDK never fails on an outcome it does not know, so a newer spec still generates. */
+    public function test_the_generator_keeps_an_outcome_it_does_not_know(): void
+    {
+        $repo = sys_get_temp_dir().'/proofage-facts-'.bin2hex(random_bytes(5));
+        mkdir($repo.'/scripts', 0777, true);
+        mkdir($repo.'/resources');
+        mkdir($repo.'/src/Enums', 0777, true);
+        copy(self::ROOT.'/scripts/generate-facts.php', $repo.'/scripts/generate-facts.php');
+
+        $spec = json_decode((string) file_get_contents(self::ROOT.'/resources/openapi.json'), false, 512, JSON_THROW_ON_ERROR);
+        $spec->{'x-proofage'}->reasons[0]->outcome = 'held';
+        file_put_contents($repo.'/resources/openapi.json', json_encode($spec, JSON_THROW_ON_ERROR));
+
+        $process = proc_open([PHP_BINARY, $repo.'/scripts/generate-facts.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $this->assertIsResource($process);
+        $output = stream_get_contents($pipes[1]).stream_get_contents($pipes[2]);
+
+        $this->assertSame(0, proc_close($process), $output);
+        $this->assertStringContainsString("['held', ", (string) file_get_contents($repo.'/src/Enums/VerificationReason.php'));
+
+        foreach (['src/Enums/VerificationReason.php', 'src/Enums/VerificationStatus.php', 'resources/openapi.json', 'scripts/generate-facts.php'] as $file) {
+            unlink($repo.'/'.$file);
+        }
+
+        foreach (['src/Enums', 'src', 'resources', 'scripts', ''] as $directory) {
+            rmdir(rtrim($repo.'/'.$directory, '/'));
+        }
+    }
+
     public function test_both_files_are_marked_generated(): void
     {
         foreach (['VerificationReason', 'VerificationStatus'] as $name) {

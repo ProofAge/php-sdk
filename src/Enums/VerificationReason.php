@@ -14,7 +14,8 @@ namespace ProofAge\Sdk\Enums;
  * version does not know", to be handled, not asserted.
  *
  * outcome() is `declined` (the verification ends declined), `resubmission` (the person is asked
- * to try again) or `review` (your team decides); scope() says what the reason is about (`selfie`, `document.front`, `aml`, ...).
+ * to try again), `review` (your team decides) or a value a newer API added, so give a match on it
+ * a default; scope() says what the reason is about (`selfie`, `document.front`, `aml`, ...).
  */
 enum VerificationReason: string
 {
@@ -131,7 +132,7 @@ enum VerificationReason: string
     case SELFIE_LIVENESS_INCOMPLETE = 'selfie.liveness.incomplete';
     case SELFIE_LIVENESS_NOT_COMPLETED = 'selfie.liveness.not_completed';
 
-    /** `declined`, `resubmission` or `review`. */
+    /** `declined`, `resubmission`, `review`, or a value a newer API added. */
     public function outcome(): string
     {
         return self::FACTS[$this->value][0];
