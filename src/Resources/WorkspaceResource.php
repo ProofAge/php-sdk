@@ -30,7 +30,10 @@ class WorkspaceResource
      *     webhook_url: string|null,
      *     webhook_include_document_data: bool,
      *     allow_expired_documents: bool,
-     *     allow_duplicate_accounts: bool
+     *     allow_duplicate_accounts: bool,
+     *     privacy_mode: string,
+     *     private_discard_media: bool|null,
+     *     private_skip_device_signals: bool|null
      * }|null
      */
     public function get(): ?array

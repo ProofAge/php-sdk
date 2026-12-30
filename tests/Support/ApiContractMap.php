@@ -33,7 +33,7 @@ class ApiContractMap
             'workspace.get' => [
                 'method' => 'GET', 'path' => '/workspace', 'operationId' => 'getWorkspace',
                 'request' => [],
-                'response' => ['id', 'name', 'flow_type', 'mode', 'age_mode', 'age_threshold', 'verification_type', 'redirect_url', 'webhook_url', 'webhook_include_document_data', 'allow_expired_documents', 'allow_duplicate_accounts'],
+                'response' => ['id', 'name', 'flow_type', 'mode', 'age_mode', 'age_threshold', 'verification_type', 'redirect_url', 'webhook_url', 'webhook_include_document_data', 'allow_expired_documents', 'allow_duplicate_accounts', 'privacy_mode', 'private_discard_media', 'private_skip_device_signals'],
             ],
             'workspace.getConsent' => [
                 'method' => 'GET', 'path' => '/consent', 'operationId' => 'getConsent',
@@ -43,7 +43,7 @@ class ApiContractMap
             'verifications.create' => [
                 'method' => 'POST', 'path' => '/verifications', 'operationId' => 'createVerification',
                 'request' => ['callback_url', 'expected_details', 'external_id', 'external_metadata', 'metadata', 'reference_verification_id'],
-                'response' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth', 'url'],
+                'response' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'privacy_mode', 'private_discard_media', 'private_skip_device_signals', 'private_data_deleted_at', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth', 'url'],
                 'responseStatus' => '201',
             ],
             'verifications.list' => [
@@ -51,12 +51,12 @@ class ApiContractMap
                 'request' => [],
                 'query' => ['status', 'external_id', 'limit', 'cursor'],
                 'response' => ['data', 'next_cursor'],
-                'responseItems' => ['data' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth']],
+                'responseItems' => ['data' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'privacy_mode', 'private_discard_media', 'private_skip_device_signals', 'private_data_deleted_at', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth']],
             ],
             'verifications.find' => [
                 'method' => 'GET', 'path' => '/verifications/{verification}', 'operationId' => 'getVerification',
                 'request' => [],
-                'response' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth', 'expected_details'],
+                'response' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'privacy_mode', 'private_discard_media', 'private_skip_device_signals', 'private_data_deleted_at', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth', 'expected_details'],
             ],
             'verifications.acceptConsent' => [
                 'method' => 'POST', 'path' => '/verifications/{verification}/consent', 'operationId' => 'acceptConsent',
@@ -96,12 +96,12 @@ class ApiContractMap
             'verifications.erasePersonalData' => [
                 'method' => 'DELETE', 'path' => '/verifications/{verification}/personal-data', 'operationId' => 'erasePersonalData',
                 'request' => ['reason_code', 'reason'],
-                'response' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth'],
+                'response' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'privacy_mode', 'private_discard_media', 'private_skip_device_signals', 'private_data_deleted_at', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth'],
             ],
             'verifications.setTestOutcome' => [
                 'method' => 'POST', 'path' => '/verifications/{verification}/test-outcome', 'operationId' => 'setTestVerificationOutcome',
                 'request' => ['status', 'reason', 'document'],
-                'response' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth', 'expected_details'],
+                'response' => ['id', 'external_id', 'external_metadata', 'redirect_url', 'status', 'reason', 'duplicate_check', 'erasure', 'privacy_mode', 'private_discard_media', 'private_skip_device_signals', 'private_data_deleted_at', 'consent_accepted_at', 'created_at', 'updated_at', 'reauth', 'expected_details'],
             ],
             'webhookSubscriptions.create' => [
                 'method' => 'POST', 'path' => '/webhook-subscriptions', 'operationId' => 'createWebhookSubscription',
