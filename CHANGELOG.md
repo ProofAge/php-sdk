@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.0 - 2026-12-30
+
+### Added
+
+- `privacy_mode`, `private_discard_media` and `private_skip_device_signals` in the `workspace()->get()` array shape and
+  in every verification shape: the workspace's privacy settings, and the ones a verification was created with. The two
+  options are `null` in Protected mode.
+- `private_data_deleted_at` in every verification shape: when Private mode finished deleting the photos, video and
+  document data. It is `null` until then, and always `null` in Protected mode and when `private_discard_media` is
+  `false`.
+
 ## 0.20.0 - 2026-12-29
 
 Implements ProofAge SDK standard v2.
