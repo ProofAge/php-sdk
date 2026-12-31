@@ -176,15 +176,15 @@ class WebhookVerifierTest extends TestCase
         $this->assertSame('TIMESTAMP_TOO_OLD', $code);
     }
 
-    public function test_the_canonical_json_fallback_applies(): void
+    public function test_a_re_serialised_body_is_refused(): void
     {
         $sent = '{"ip_timezone":"Europe\/Berlin"}';
         $signed = '{"ip_timezone":"Europe/Berlin"}';
         $timestamp = time();
 
-        $this->verifier()->verify($this->sign($signed, $timestamp), (string) $timestamp, self::API_KEY, $sent);
+        [$code] = $this->failure(fn () => $this->verifier()->verify($this->sign($signed, $timestamp), (string) $timestamp, self::API_KEY, $sent));
 
-        $this->addToAssertionCount(1);
+        $this->assertSame('INVALID_SIGNATURE', $code);
     }
 
     public function test_a_body_over_max_body_bytes_is_refused_with_413_before_any_other_check(): void

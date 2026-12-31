@@ -15,7 +15,7 @@ declare(strict_types=1);
  * With --verify that is all it does (scripts/sync-all.php runs it first).
  */
 
-const STANDARD_TAG = 'v2';
+const STANDARD_TAG = 'v3';
 
 $root = dirname(__DIR__);
 $dest = $root.'/tests/sdk-standard';

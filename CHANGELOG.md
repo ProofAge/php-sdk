@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+Implements ProofAge SDK standard v3.
+
+### Security
+
+- A webhook whose body was re-serialised on the way (by a proxy, or by a framework that hands you parsed JSON) is
+  now `INVALID_SIGNATURE`. Before, a signature over the body's compact JSON re-encoding was accepted too, so a body
+  with other whitespace or an added duplicate key verified although ProofAge never signed those bytes. The status
+  could not be changed this way. Pass the raw request body. ProofAge signs the exact bytes it sends.
+
+### Removed
+
+- `WebhookSignatureVerifier::CANONICAL_FALLBACK_MAX_BYTES` and its protected method `canonicalizeJsonPayload()`.
+
 ## 0.21.0 - 2026-12-30
 
 ### Added

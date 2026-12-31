@@ -6,7 +6,7 @@ verification. Runtime dependencies are `php ^8.1`, `ext-curl`, `ext-json` and th
 `psr/http-message` interfaces — nothing else, so it installs cleanly next to whatever your
 project already uses.
 
-Implements ProofAge SDK standard v2 ([the standard](https://github.com/ProofAge/sdk-standard/tree/v2)): the same
+Implements ProofAge SDK standard v3 ([the standard](https://github.com/ProofAge/sdk-standard/tree/v3)): the same
 error kinds, retry rules, webhook helpers and conformance fixtures as the other ProofAge server SDKs.
 
 On Laravel, use [`proofage/laravel-client`](https://github.com/ProofAge/laravel-client) instead:
@@ -417,9 +417,9 @@ try {
 Codes, in the order they are checked: `PAYLOAD_TOO_LARGE` (413), then `MISSING_SIGNATURE`,
 `MISSING_TIMESTAMP`, `MISSING_AUTH_CLIENT`, `INVALID_AUTH_CLIENT`, `TIMESTAMP_TOO_OLD`,
 `INVALID_SIGNATURE` (401). The timestamp tolerance defaults to 300 seconds (third constructor
-argument). A body over 1 MiB is refused before any hashing (fourth argument, `maxBodyBytes`). When
-the raw body does not verify, the verifier also tries the body's JSON re-encoding (a proxy or
-framework that re-serialised the JSON), but only for bodies up to 128 KiB.
+argument). A body over 1 MiB is refused before any hashing (fourth argument, `maxBodyBytes`). The
+signature covers the raw body only: a body that a proxy or framework re-serialised is refused as
+`INVALID_SIGNATURE`.
 
 Read `event` before `status`. It is `status.updated` for a decision, and `data.updated` when someone
 on your team corrected document fields the reader got wrong: `status` is then the current one,

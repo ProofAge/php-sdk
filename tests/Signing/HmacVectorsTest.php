@@ -173,13 +173,12 @@ class HmacVectorsTest extends TestCase
             return;
         }
 
-        // The server signed the JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE form and sent the
-        // default-escaped form; the verifier's fallback re-encodes the received bytes and accepts.
+        // A signature over a re-encoding of the payload is right for those bytes and refused for these.
         $canonical = json_encode(json_decode($vector['payload'], true), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         $this->assertNotSame($vector['payload'], $canonical, 'This vector must carry bytes that re-encode differently.');
         $this->assertSame($vector['expected_canonical'], $verifier->generateSignature((string) $canonical, $vector['timestamp']));
-        $this->assertTrue($verifier->verify($vector['payload'], $vector['timestamp'], $vector['expected_canonical']));
+        $this->assertFalse($verifier->verify($vector['payload'], $vector['timestamp'], $vector['expected_canonical']));
     }
 
     public static function tearDownAfterClass(): void

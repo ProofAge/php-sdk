@@ -1,6 +1,6 @@
 # ProofAge PHP SDK — API contract for agents
 
-Implements ProofAge SDK standard v2 ([the standard](https://github.com/ProofAge/sdk-standard/tree/v2), also `Client::STANDARD_VERSION`). Its conformance fixtures are vendored in `tests/sdk-standard/` and run by `tests/Standard/`; every kind runs, none is skipped, including `pagination.iterate`.
+Implements ProofAge SDK standard v3 ([the standard](https://github.com/ProofAge/sdk-standard/tree/v3), also `Client::STANDARD_VERSION`). Its conformance fixtures are vendored in `tests/sdk-standard/` and run by `tests/Standard/`; every kind runs, none is skipped, including `pagination.iterate`.
 
 This package wraps the ProofAge v1 HTTP API. Methods on `$client->workspace()`,
 `$client->verifications($id)` and `$client->webhookSubscriptions()` (`ProofAge\Sdk\Client`) return
@@ -285,7 +285,7 @@ Verify with `ProofAge\Sdk\Webhooks\WebhookVerifier`
 `PAYLOAD_TOO_LARGE` (`statusCode` 413, a body over `maxBodyBytes`, checked first and before any
 hashing), or `MISSING_SIGNATURE`, `MISSING_TIMESTAMP`, `MISSING_AUTH_CLIENT`, `INVALID_AUTH_CLIENT`,
 `TIMESTAMP_TOO_OLD` or `INVALID_SIGNATURE` (`statusCode` 401), and `toArray()` as the response
-body; the fallback to the body's JSON re-encoding runs only for bodies up to 128 KiB); in Laravel, the `proofage.verify_webhook` middleware of `proofage/laravel-client` wraps
+body; the signature covers the raw bytes only, so a re-serialised body is `INVALID_SIGNATURE`); in Laravel, the `proofage.verify_webhook` middleware of `proofage/laravel-client` wraps
 the same sequence.
 
 `$verifier->parse($headers, $rawBody)` verifies and returns a `ProofAge\Sdk\Webhooks\WebhookDelivery` with `verificationId`, `event` (`status.updated` when the payload has none; **this changes from earlier versions, where `event` was absent**), `status`, `reason`, `deliveryId` (the `X-ProofAge-Webhook-Delivery-Id` header, null when absent) and `payload` (the decoded body). `eventCase()`, `statusCase()` and `reasonCase()` return the typed value or null for one this SDK version does not know; `isDecision()` is `event === 'status.updated'`. A signed body that is not a JSON object with string `verification_id` and `status` throws `WebhookVerificationException` with `errorCode` `INVALID_PAYLOAD` (`statusCode` 400). `WebhookDelivery::fromVerified($headers, $rawBody)` does the reading for a caller that verified the request itself. To test your handler, `ProofAge\Sdk\Testing\SignedWebhook::make($payload, $apiKey, $secretKey, $timestamp = null, $deliveryId = null)` builds a signed request: `->body` and `->headers`, signed over the exact bytes of the body.

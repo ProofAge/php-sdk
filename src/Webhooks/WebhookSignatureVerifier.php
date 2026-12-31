@@ -6,12 +6,6 @@ namespace ProofAge\Sdk\Webhooks;
 
 class WebhookSignatureVerifier
 {
-    /**
-     * A body larger than this is checked against its raw bytes only, never re-encoded: the fallback
-     * decodes input that is not authenticated yet.
-     */
-    public const CANONICAL_FALLBACK_MAX_BYTES = 128 * 1024;
-
     /** @var \Closure(): int|null */
     private ?\Closure $clock = null;
 
@@ -36,23 +30,10 @@ class WebhookSignatureVerifier
         return ['secretKey' => '[redacted]', 'tolerance' => $this->tolerance];
     }
 
+    /** Over the raw body only: a re-serialised copy of the same JSON does not verify. */
     public function verify(#[\SensitiveParameter] string $payload, int $timestamp, string $signature): bool
     {
-        $expected = $this->generateSignature($payload, $timestamp);
-
-        if (hash_equals($expected, $signature)) {
-            return true;
-        }
-
-        if (strlen($payload) > self::CANONICAL_FALLBACK_MAX_BYTES) {
-            return false;
-        }
-
-        $canonicalPayload = $this->canonicalizeJsonPayload($payload);
-
-        return $canonicalPayload !== null
-            && $canonicalPayload !== $payload
-            && hash_equals($this->generateSignature($canonicalPayload, $timestamp), $signature);
+        return hash_equals($this->generateSignature($payload, $timestamp), $signature);
     }
 
     /**
@@ -68,22 +49,5 @@ class WebhookSignatureVerifier
     public function generateSignature(#[\SensitiveParameter] string $payload, int $timestamp): string
     {
         return hash_hmac('sha256', $timestamp.'.'.$payload, $this->secretKey);
-    }
-
-    protected function canonicalizeJsonPayload(string $payload): ?string
-    {
-        if ($payload === '') {
-            return null;
-        }
-
-        $decoded = json_decode($payload, true);
-
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            return null;
-        }
-
-        $encoded = json_encode($decoded, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-
-        return $encoded === false ? null : $encoded;
     }
 }
