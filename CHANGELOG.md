@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.0 - 2027-01-02
 
 Implements ProofAge SDK standard v3.
 
